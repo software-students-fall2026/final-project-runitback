@@ -118,3 +118,19 @@ marker. It now checks both markers and distinguishes previously masked values
 from new credential matches. Brian still reviews every outgoing version.
 The recorder can restore private text when it saves an existing session again,
 so each refreshed copy needs another review before staging.
+
+## December 15, 2026 — Brian's simplified application structure
+
+Brian approved a Flask/Jinja web app calling a separate Flask JSON API.
+MongoDB will be the third subsystem in a later change. The course web
+example combines rendering and database access. Separating them here gives
+the team two independently testable Python applications and one place for
+data access and financial rules.
+
+Brian chose the course example's `create_app()` pattern and ordinary route
+functions. Five people editing one file would create conflicts, so feature
+owners can add plain Python modules as their features arrive. Blueprints,
+a service directory and separate database wrappers would add structure
+before the team needs it. Keep calculations independent of Flask so tests
+can check cent totals and stable allocations by user ID. Use the README
+for setup and one API reference when the shared contracts are introduced.

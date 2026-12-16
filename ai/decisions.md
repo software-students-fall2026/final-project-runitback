@@ -355,7 +355,21 @@ also signs a random submission key against the session, group and member
 IDs so a changed group requires a fresh form. Validation errors keep the
 values and key. An uncertain outcome requires reloading history.
 
-Pending Brian's approval, the API needs to enforce one creation per key
-across workers. The existing API ignores the proposed Idempotency-Key
-header. Comparing amount and description would reject legitimate repeat
-purchases. Keep production entry disabled until enforcement is verified.
+## December 16, 2026 — Brian's duplicate submission protection
+
+Brian approved a submission key scoped to the authenticated creator and
+group. A read followed by an insert would allow simultaneous requests to
+both succeed. Comparing expenses by amount and description would block
+two intentional purchases. A partial unique MongoDB index allows older
+unkeyed records and makes one insert win. Every valid reuse returns 409,
+including conflicting input. This avoids storing a second copy of the
+original request or reporting an edited bill as the original response.
+
+Checking the index before each keyed insert adds one database round trip
+but keeps startup independent of MongoDB and avoids a migration step.
+At higher traffic, provision the index once before serving keyed writes.
+
+Brian chose version-checked deletion for Undo. A hard delete also removes
+the key. A delayed POST could then recreate the expense. Retaining a
+minimal record with the key would require changes to every expense reader.
+That decision remains open. Keep Undo and production routes disabled.

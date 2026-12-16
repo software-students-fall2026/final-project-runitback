@@ -1,15 +1,18 @@
 """Persistence for expenses after the caller has checked group access."""
 
 from datetime import datetime, timezone
+import re
 
 from bson import ObjectId
-from pymongo.errors import PyMongoError
+from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from api.expenses import (
     REQUIRED_EXPENSE_FIELDS,
     serialize_expense,
     validate_expense_request,
 )
+
+SUBMISSION_INDEX = {"group_id": 1, "creator_id": 1, "submission_key": 1}
 
 
 def _stored_fields(data):
@@ -46,15 +49,30 @@ def _write_once(operation, *args):
     try:
         result = operation(*args)
     except PyMongoError as exc:
+        if (
+            isinstance(exc, DuplicateKeyError)
+            and (exc.details or {}).get("keyPattern") == SUBMISSION_INDEX
+        ):
+            raise ExpenseWriteError("submission_key_reused", 409) from exc
         raise ExpenseWriteError("expense_reload_required", 503) from exc
     if not result.acknowledged:
         raise ExpenseWriteError("expense_reload_required", 503)
     return result
 
 
-def create_expense(collection, group_id, creator_id, data):
+def create_expense(collection, group_id, creator_id, data, key=None):
     """Insert the complete bill once and return its saved fields."""
     doc = prepare_expense(group_id, creator_id, data)
+    if key is not None:
+        if not re.fullmatch("[0-9a-f]{32}", key):
+            raise ValueError("invalid_submission_key")
+        # Ensure uniqueness before the first keyed insert, even with concurrent workers.
+        collection.create_index(
+            list(SUBMISSION_INDEX.items()),
+            unique=True,
+            partialFilterExpression={"submission_key": {"$exists": True}},
+        )
+        doc["submission_key"] = key
     result = _write_once(collection.insert_one, doc)
     doc["_id"] = result.inserted_id
     return doc

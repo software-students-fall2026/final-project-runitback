@@ -7,7 +7,7 @@ from unittest.mock import Mock
 import pytest
 from bson import ObjectId
 from flask import abort, make_response
-from pymongo.errors import NetworkTimeout, PyMongoError
+from pymongo.errors import DuplicateKeyError, NetworkTimeout, PyMongoError
 
 from api.app import create_app
 from api.expense_routes import create_expense_blueprint
@@ -215,3 +215,51 @@ def test_errors(context):
     assert failure.status_code == 503 and failure.json == {
         "error": "service_unavailable"
     }
+
+
+@pytest.mark.parametrize("key", ["", "a" * 31, "g" * 32, "a" * 33])
+def test_invalid_submission_key(context, key):
+    """Do not silently treat a malformed header as an unkeyed request."""
+    client, db, _ = context
+    reply = client.post(LIST, json=DATA, headers={"Idempotency-Key": key})
+    assert reply.status_code == 400 and reply.json == {
+        "error": "invalid_submission_key"
+    }
+    db.expenses.insert_one.assert_not_called()
+
+
+def test_keyed_creation(context):
+    """The unique index scopes keys to the authenticated creator and group."""
+    client, db, _ = context
+    headers = {"Idempotency-Key": "a" * 32}
+    response = client.post(LIST, json=DATA, headers=headers)
+    assert response.status_code == 201 and "submission_key" not in response.json
+    collection = db.expenses
+    collection.create_index.assert_called_once_with(
+        [("group_id", 1), ("creator_id", 1), ("submission_key", 1)],
+        unique=True,
+        partialFilterExpression={"submission_key": {"$exists": True}},
+    )
+    doc = collection.insert_one.call_args.args[0]
+    assert doc["submission_key"] == "a" * 32
+    assert doc["creator_id"] == A and doc["group_id"] == GROUP
+    collection.insert_one.side_effect = DuplicateKeyError(
+        "duplicate",
+        11000,
+        {"keyPattern": {"group_id": 1, "creator_id": 1, "submission_key": 1}},
+    )
+    conflict = client.post(LIST, json=dict(DATA, amount_cents=2000), headers=headers)
+    assert conflict.status_code == 409 and conflict.json == {
+        "error": "submission_key_reused"
+    }
+    assert collection.insert_one.call_count == 2
+    collection.update_one.assert_not_called()
+
+
+def test_missing_index_protection(context):
+    """Never fall back to an unprotected insert when MongoDB is unavailable."""
+    client, db, _ = context
+    db.expenses.create_index.side_effect = NetworkTimeout("index unavailable")
+    response = client.post(LIST, json=DATA, headers={"Idempotency-Key": "b" * 32})
+    assert response.status_code == 503
+    db.expenses.insert_one.assert_not_called()

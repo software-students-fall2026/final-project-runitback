@@ -163,8 +163,21 @@ New expenses start at `version: 1`. The server sets the group, creator,
 creation time and version. The input excludes these fields. Stored payer,
 participant and allocation references are ObjectIds.
 
-An expense write makes one application-level call. If the database raises
-an error or does not acknowledge the write, the API maps the error to
+The web form sends an optional `Idempotency-Key` header on POST with 32
+lowercase hexadecimal characters. Reuse the key for the same submission.
+Generate a new key for each intentional purchase. Malformed keys return
+400 `invalid_submission_key`. The API keeps `submission_key` internal.
+A partial unique index on `(group_id, creator_id, submission_key)` applies
+only to documents with a key. Unkeyed clients have no replay protection.
+
+A keyed POST checks that the index exists before inserting. Index setup
+failure returns 503 without inserting. Reusing a stored key returns 409
+`submission_key_reused`, even for different valid data. Reload history.
+Edits retain the key. Hard deletion releases it, so a delayed request
+can recreate a deleted bill. Resolve this before enabling Undo.
+
+Each expense mutation makes one insert, update or delete attempt. If that
+write is unacknowledged or otherwise uncertain, the API returns
 503 `expense_reload_required`. Reload the group expenses before taking
 further action. Never replay the request automatically. The shared driver
 configuration is unchanged.

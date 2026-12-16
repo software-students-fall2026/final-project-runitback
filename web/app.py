@@ -30,6 +30,7 @@ def create_app():
     """Create the web application."""
     app = Flask(__name__)
     api_url = os.getenv("API_URL", "http://127.0.0.1:5002").rstrip("/")
+    app.config["API_URL"] = api_url
 
     @app.get("/health")
     def health():

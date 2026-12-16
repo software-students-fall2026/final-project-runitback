@@ -1,0 +1,39 @@
+{% extends "group_base.html" %}
+{% block title %}Your groups{% endblock %}
+{% block content %}
+  <h1>Your groups</h1>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <div class="forms">
+    <form method="post" action="{{ url_for('group_pages.index') }}">
+      <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
+      <label for="name">New group</label>
+      <div class="row">
+        <input id="name" name="name" value="{{ name }}" maxlength="60" placeholder="Weekend trip" required>
+        <button type="submit">Create</button>
+      </div>
+    </form>
+    <form method="get" action="{{ url_for('group_pages.invite') }}">
+      <label for="code">Have an invite code?</label>
+      <div class="row">
+        <input id="code" name="code" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+        <button type="submit" class="secondary">Continue</button>
+      </div>
+    </form>
+  </div>
+  {% for group in groups %}
+    <article>
+      <h2>{{ group.name }}</h2>
+      <ul class="members" aria-label="Members">
+        {% for member in group.members %}
+          <li>{{ member.username }}{% if member.id == group.owner_id %} <small>owner</small>{% endif %}</li>
+        {% endfor %}
+      </ul>
+      <dl>
+        <dt>Invite code</dt><dd><code>{{ group.invite_code }}</code></dd>
+        <dt>Invite link</dt><dd><code>{{ url_for('group_pages.invite', code=group.invite_code, _external=True) }}</code></dd>
+      </dl>
+    </article>
+  {% else %}
+    {% if not error %}<p class="empty">You’re not in any groups yet. Create one or enter an invite code.</p>{% endif %}
+  {% endfor %}
+{% endblock %}

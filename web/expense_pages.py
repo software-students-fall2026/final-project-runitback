@@ -35,6 +35,14 @@ def _submit(group, key):
     create_expense(group["id"], group["session_id"], data, key)
 
 
+def _validation_message(error):
+    if str(error) == "invalid_split_total":
+        if request.form.get("split_type") == "percentage":
+            return "Percentages must add up to 100%."
+        return "Exact amounts must add up to the expense total."
+    return "Check the expense details and try again."
+
+
 def create_expense_pages(require_group):
     """The adapter supplies the actor, session, group and member names."""
     pages = Blueprint("expense_pages", __name__)
@@ -58,7 +66,7 @@ def create_expense_pages(require_group):
             except ExpenseError as error:
                 status = error.status
                 if status == 400:
-                    message = "Check the expense details and try again."
+                    message = _validation_message(error)
                 elif str(error) == "changed_group":
                     message = "This form is out of date. Reload to check the group."
                 else:

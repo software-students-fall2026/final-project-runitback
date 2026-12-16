@@ -52,3 +52,10 @@ details label, legend { font-weight: 600; font-size: .9rem; margin: 12px 0 6px; 
 .member { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; cursor: pointer; font-weight: 400; overflow-wrap: anywhere; }
 .member input { width: 19px; height: 19px; flex: none; margin: 0; accent-color: #185e49; }
 details :focus-visible { outline: 3px solid #3c8768; outline-offset: 2px; }
+.person { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.person + .person { border-top: 1px solid #edf0ec; }
+.member { flex: 1; min-width: 0; }
+.portion { display: flex; align-items: center; gap: 6px; margin: 0; color: #54675f; font-weight: 500; width: 52%; }
+.portion input { min-width: 0; text-align: right; padding: 9px; font-size: 1rem; color: #142f26; }
+.members small { margin-bottom: 8px; }
+[hidden] { display: none; }

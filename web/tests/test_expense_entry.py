@@ -146,3 +146,84 @@ def test_invalid_options(entry, changes):
     if changes.get("participant_ids") == []:
         assert "checked" not in response.text
     write.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "method,values",
+    [
+        ("equal", None),
+        ("exact", [0, 1001]),
+        ("percentage", [3333, 6667]),
+        ("shares", [2, 1]),
+    ],
+)
+def test_active_split_only(entry, method, values):
+    """Hidden inputs never change the units or charge an excluded user."""
+    client, write, form, _ = entry
+    first, excluded, last = GROUP["member_ids"]
+    form.update(participant_ids=[last, first], split_type=method)
+    for mode, raw in [
+        ("exact", ("0", "10.01")),
+        ("percentage", ("33.33", "66.67")),
+        ("shares", ("2", "1")),
+    ]:
+        form[f"{mode}_{first}"], form[f"{mode}_{last}"] = raw
+        form[f"{mode}_{excluded}"] = "bad"
+    assert client.post(URL, data=form).status_code == 303
+    payload = write.call_args.args[2]
+    assert payload["split_type"] == method and payload["participant_ids"] == [
+        last,
+        first,
+    ]
+    if values is None:
+        assert "split_values" not in payload
+    else:
+        assert payload["split_values"] == dict(zip([first, last], values))
+        assert all(isinstance(v, int) for v in payload["split_values"].values())
+
+
+@pytest.mark.parametrize(
+    "method,raw",
+    [
+        ("unknown", "1"),
+        ("exact", "-1"),
+        ("exact", ""),
+        ("percentage", "100.01"),
+        ("shares", "0"),
+        ("shares", "1.5"),
+        ("shares", str(2**63)),
+    ],
+)
+def test_invalid_split_inputs(entry, method, raw):
+    """Do not send incomplete or invalid units to the service."""
+    client, write, form, _ = entry
+    form.update(participant_ids=[ACTOR], split_type=method)
+    form[f"{method}_{ACTOR}"] = raw
+    assert client.post(URL, data=form).status_code == 400
+    write.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "mode,message", [("exact", "expense total"), ("percentage", "100%")]
+)
+def test_split_error_keeps_drafts(entry, mode, message):
+    """An API rejection must preserve each independent draft and selection."""
+    client, write, form, _ = entry
+    first, second, third = GROUP["member_ids"]
+    form.update(participant_ids=[first], payer_id=second, split_type=mode)
+    form.update(
+        {
+            f"exact_{first}": "2.57",
+            f"percentage_{first}": "23.45",
+            f"shares_{third}": "17",
+        }
+    )
+    write.side_effect = ExpenseError(400, "invalid_split_total")
+    response = client.post(URL, data=form)
+    assert response.status_code == 400 and message in response.text
+    for value in ["2.57", "23.45", "17", "2026-12-16", " Pizza ", "10.01", form["key"]]:
+        assert f'value="{value}"' in response.text
+    assert f'value="{mode}" selected' in response.text
+    assert f'value="{second}" selected' in response.text
+    assert f'value="{first}" checked' in response.text
+    assert f'value="{third}" checked' not in response.text

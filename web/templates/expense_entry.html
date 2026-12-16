@@ -31,13 +31,35 @@
         </select>
         <label for="day">Expense date</label>
         <input type="date" id="day" name="expense_date" value="{{ request.form.get('expense_date', today) }}" {% if request.method == 'GET' %}data-local-today{% endif %}>
+        {% set method = request.form.get('split_type', 'equal') %}
+        <label for="method">Split method</label>
+        <select id="method" name="split_type">
+          {% for mode, title in [('equal','Equal'), ('exact','Exact amounts'), ('percentage','Percentages'), ('shares','Shares')] %}
+            <option value="{{ mode }}" {% if mode == method %}selected{% endif %}>{{ title }}</option>
+          {% endfor %}
+        </select>
         <fieldset class="members">
           <legend>Split between</legend>
+          <small data-mode="exact">Enter dollar amounts that add up to the bill.</small>
+          <small data-mode="percentage">Percentages must add up to 100%.</small>
+          <small data-mode="shares">Use whole numbers. Two shares pay twice as much as one.</small>
           {% for uid in group.member_ids %}
-            <label class="member">
-              <input type="checkbox" name="participant_ids" value="{{ uid }}" {% if uid in selected %}checked{% endif %}>
-              {{ 'You' if uid == group.user_id else group.names[uid] }}
-            </label>
+            {% set name = 'You' if uid == group.user_id else group.names[uid] %}
+            <div class="person">
+              <label class="member">
+                <input type="checkbox" name="participant_ids" value="{{ uid }}" {% if uid in selected %}checked{% endif %}>
+                {{ name }}
+              </label>
+              {% for mode, unit in [('exact','USD'), ('percentage','%'), ('shares','shares')] %}
+                {% set field = mode ~ '_' ~ uid %}
+                <label class="portion" data-mode="{{ mode }}">
+                  <input aria-label="{{ name }} ({{ unit }})" name="{{ field }}"
+                         inputmode="{{ 'numeric' if mode == 'shares' else 'decimal' }}"
+                         value="{{ request.form.get(field, '1' if mode == 'shares' else '') }}">
+                  {{ unit }}
+                </label>
+              {% endfor %}
+            </div>
           {% endfor %}
         </fieldset>
       </fieldset>

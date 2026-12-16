@@ -398,3 +398,13 @@ The selected payer can cover other participants without owing a share.
 The signed membership snapshot still protects the form, and the API
 independently checks membership. Clearing all participants is an error
 because silently selecting everyone would charge people the user excluded.
+
+## December 16, 2026 — Brian's custom split inputs
+
+Brian kept equal as the default and requested that switching methods preserve
+input. Each method has its own fields keyed by user ID. Hiding the inactive
+fields keeps draft values through a switch or validation error. The web app
+sends only the selected participants and active method to the API. It converts
+dollars to cents and percentages to basis points. Shares use positive whole
+numbers. The existing API checks totals and calculates allocations so the
+web form cannot introduce a second rounding rule.

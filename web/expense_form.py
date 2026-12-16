@@ -28,6 +28,30 @@ def basis_points(text):
     return points
 
 
+def _shares(text):
+    value = text.strip()
+    if not re.fullmatch("[0-9]{1,19}", value) or not 0 < int(value) < 2**63:
+        raise ValueError("Use a positive whole number of shares.")
+    return int(value)
+
+
+def _split(form, participants):
+    """Only forward the active method and included members to the API."""
+    method = form.get("split_type", "equal")
+    if method == "equal":
+        return {"split_type": method}
+    converters = {"exact": _hundredths, "percentage": basis_points, "shares": _shares}
+    if method not in converters:
+        raise ValueError("Choose a split method.")
+    values = {}
+    for uid in participants:
+        raw = form.get(f"{method}_{uid}", "")
+        if not raw.strip():
+            raise ValueError("Enter a value for each selected person.")
+        values[uid] = converters[method](raw)
+    return {"split_type": method, "split_values": values}
+
+
 def expense_input(form, group):
     """Build the API payload from a signed group form, never trusting membership."""
     amount = amount_cents(form.get("amount", ""))
@@ -56,5 +80,5 @@ def expense_input(form, group):
         "expense_date": parsed.isoformat(),
         "payer_id": payer,
         "participant_ids": participants,
-        "split_type": "equal",
+        **_split(form, participants),
     }

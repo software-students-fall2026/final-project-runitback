@@ -177,7 +177,7 @@ def test_departure_refusals(client, api, context):
     balances = f"/groups/{GROUP['id']}/balances"
     for code, status, message, linked in (
         ("unsettled_balance", 409, "You need a $0 balance", True),
-        ("pending_repayment", 409, "waiting for confirmation", True),
+        ("pending_repayment", 409, "waiting for the recipient to confirm", True),
         ("owner_cannot_leave", 409, "owner can’t leave", False),
         ("group_conflict", 409, "Try again", False),
         ("service_unavailable", 503, "Couldn’t confirm", False),

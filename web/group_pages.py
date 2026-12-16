@@ -138,7 +138,10 @@ def _departure_error(error, leaving):
         who = "You need" if leaving else "They need"
         return f"{who} a $0 balance first. Settle up, then try again."
     if error.code == "pending_repayment":
-        return "A payment is waiting for confirmation. Confirm it, then try again."
+        return (
+            "A payment is waiting for the recipient to confirm it. "
+            "Try again after that."
+        )
     if error.code == "owner_cannot_leave":
         return "The owner can’t leave the group."
     if error.code == "group_conflict":

@@ -5,6 +5,8 @@ from datetime import date
 
 from bson import ObjectId
 
+from api.expense_store import active_expense_query
+
 
 class InvalidPeriod(ValueError):
     """Raised when the mutually exclusive period query is invalid."""
@@ -64,7 +66,7 @@ def _authorized_expenses(database, group_id, actor_id, month=None, year=None):
     date_filter = expense_date_filter(month, year)
     if isinstance(actor_id, str) and ObjectId.is_valid(actor_id):
         actor_id = ObjectId(actor_id)
-    query = {"group_id": group_id, "deleted": {"$ne": True}}
+    query = active_expense_query(group_id)
     if date_filter:
         query["expense_date"] = date_filter
     with database.client.start_session(snapshot=True) as session:

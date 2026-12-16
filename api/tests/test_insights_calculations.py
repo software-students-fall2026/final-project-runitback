@@ -4,6 +4,7 @@ from copy import deepcopy
 from unittest.mock import MagicMock
 
 import pytest
+from bson import ObjectId
 
 from api.insights import (
     GroupAccessDenied,
@@ -68,29 +69,32 @@ def insight_database():
     collections = {
         "groups": Collection(
             [
-                {"_id": "dinner", "member_ids": ["alex", "bea"]},
-                {"_id": "private", "member_ids": ["cam"]},
+                {
+                    "_id": ObjectId("111111111111111111111111"),
+                    "member_ids": ["alex", "bea"],
+                },
+                {"_id": ObjectId("222222222222222222222222"), "member_ids": ["cam"]},
             ]
         ),
         "expenses": Collection(
             [
                 {
-                    "group_id": "dinner",
+                    "group_id": ObjectId("111111111111111111111111"),
                     "expense_date": "2026-01-31",
                     "amount_cents": 100,
                 },
                 {
-                    "group_id": "dinner",
+                    "group_id": ObjectId("111111111111111111111111"),
                     "expense_date": "2026-02-01",
                     "amount_cents": 250,
                 },
                 {
-                    "group_id": "dinner",
+                    "group_id": ObjectId("111111111111111111111111"),
                     "expense_date": "2026-12-31",
                     "amount_cents": 650,
                 },
                 {
-                    "group_id": "private",
+                    "group_id": ObjectId("222222222222222222222222"),
                     "expense_date": "2026-02-01",
                     "amount_cents": 999,
                 },
@@ -141,15 +145,19 @@ def test_group_insights_filters_dates_and_excludes_other_groups():
     """Only the caller's group's expenses contribute to every total."""
     database = insight_database()
 
-    assert group_insights(database, "dinner", "alex") == {
+    assert group_insights(database, ObjectId("111111111111111111111111"), "alex") == {
         "total_cents": 1000,
         "expense_count": 3,
     }
-    assert group_insights(database, "dinner", "alex", month="2026-02") == {
+    assert group_insights(
+        database, ObjectId("111111111111111111111111"), "alex", month="2026-02"
+    ) == {
         "total_cents": 250,
         "expense_count": 1,
     }
-    assert group_insights(database, "dinner", "alex", year="2026") == {
+    assert group_insights(
+        database, ObjectId("111111111111111111111111"), "alex", year="2026"
+    ) == {
         "total_cents": 1000,
         "expense_count": 3,
     }
@@ -160,9 +168,9 @@ def test_group_insights_rejects_missing_and_unavailable_groups():
     database = insight_database()
 
     with pytest.raises(GroupAccessDenied):
-        group_insights(database, "private", "alex")
+        group_insights(database, ObjectId("222222222222222222222222"), "alex")
     with pytest.raises(GroupNotFound):
-        group_insights(database, "unknown", "alex")
+        group_insights(database, ObjectId("333333333333333333333333"), "alex")
 
 
 @pytest.mark.parametrize("period", [{}, {"month": "2026-02"}, {"year": "2026"}])
@@ -175,16 +183,18 @@ def test_undo_leaves_insights_unchanged(period, keep_bill):
     if keep_bill:
         bills.append(
             {
-                "group_id": "dinner",
+                "group_id": ObjectId("111111111111111111111111"),
                 "expense_date": "2026-02-01",
                 "amount_cents": 250,
                 "payer_id": "alex",
             }
         )
-    expected = detailed_group_insights(database, "dinner", "alex", **period)
+    expected = detailed_group_insights(
+        database, ObjectId("111111111111111111111111"), "alex", **period
+    )
     marker = {
         "_id": "undone",
-        "group_id": "dinner",
+        "group_id": ObjectId("111111111111111111111111"),
         "creator_id": "bea",
         "submission_key": "a" * 32,
         "deleted": True,
@@ -201,8 +211,15 @@ def test_undo_leaves_insights_unchanged(period, keep_bill):
             payer_id="bea",
         )
     )
-    assert group_insights(database, "dinner", "alex", **period) == {
+    assert group_insights(
+        database, ObjectId("111111111111111111111111"), "alex", **period
+    ) == {
         "total_cents": 250 if keep_bill else 0,
         "expense_count": int(keep_bill),
     }
-    assert detailed_group_insights(database, "dinner", "alex", **period) == expected
+    assert (
+        detailed_group_insights(
+            database, ObjectId("111111111111111111111111"), "alex", **period
+        )
+        == expected
+    )

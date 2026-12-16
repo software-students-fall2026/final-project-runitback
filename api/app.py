@@ -1,16 +1,36 @@
 """RunItBack API."""
 
+import os
+
 from flask import Flask
+from pymongo import MongoClient
+from pymongo.errors import PyMongoError
 
 
 def create_app():
-    """Create the API with its health endpoint."""
+    """Create the API and share one lazy MongoDB client per application."""
     app = Flask(__name__)
+    client = MongoClient(
+        os.getenv("MONGO_URI", "mongodb://127.0.0.1:27017"),
+        connect=False,
+        timeoutMS=1500,
+    )
+    database = client[os.getenv("MONGO_DBNAME", "runitback")]
+    app.extensions["mongo"] = database
 
     @app.get("/api/health")
     def health():
         """Report that the API can serve requests."""
         return {"status": "ok"}
+
+    @app.get("/api/ready")
+    def ready():
+        """Check MongoDB connectivity without exposing connection details."""
+        try:
+            database.command("ping")
+        except PyMongoError:
+            return {"ready": False}, 503, {"Cache-Control": "no-store"}
+        return {"ready": True}, 200, {"Cache-Control": "no-store"}
 
     return app
 

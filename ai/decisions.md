@@ -179,3 +179,91 @@ Brian accepted Mihir's findings and requested three isolated changes.
   results. Inspect nested records, retaining the stricter developer check.
   Matching every mention would also block legitimate test code and review
   discussion. Keep historical blob screening and human review of each version.
+
+## December 15, 2026 — Shared contracts and account ownership
+
+Brian and Mihir agreed that Mihir owns authentication end to end, including
+registration, login, session endpoints and the web adapter. Brian owns the
+shared MongoDB connection and integration. API.md maps the proposed requests
+to Mihir's AccountService in PR #2. A shared JSON example gives the team
+consistent IDs, allocations and balances while the routes are being built.
+The example tests validate the data and leave feature behavior to its owners.
+
+## December 15, 2026 — Brian's MongoDB readiness check
+
+Brian kept MongoDB access in the API to avoid separate database clients
+and permission rules in the web app. The Flask factory creates a lazy
+PyMongo client following the course example's MONGO_URI and MONGO_DBNAME
+configuration. A separate readiness probe detects outages and recovery
+while preserving the existing health check. Since the two applications
+now have different dependencies, combined tests install both sets.
+
+## December 15, 2026 — Brian's web liveness check
+
+Brian reused the /health handler from Mihir's PR #2 at b94f453. An API
+outage should leave the web process healthy so it can report the outage.
+The web test verifies that checking liveness makes no API request.
+
+## December 15, 2026 — Brian's API container
+
+Brian chose a separate image built from api/ so the API can be tested
+and delivered independently. The image follows the Python and Gunicorn
+pattern from Mihir's web Dockerfile. Its health check tests the process
+even when MongoDB is down. The standalone test exercises this distinction.
+
+## December 15, 2026 — Brian's web container
+
+Brian reused Mihir's Python image, non-root user, Gunicorn command and
+port 8080 from PR #2. A recursive copy supports the existing templates
+and future auth files without requiring unfinished modules at build time.
+Mihir owns the auth routes and adapter. Reconcile the status page with
+his login redirect when integrating the two versions of the root route.
+
+## December 15, 2026 — Brian's feature packaging review
+
+Brian asked whether new modules would run from a clean checkout. In the
+first local builds, the API copied only top-level Python files and web
+listed individual modules and templates. Nested imports failed in both.
+The reviewed Dockerfiles copy filtered service directories recursively.
+The regression test checks imports, assets and dummy secret exclusions
+without accessing real configuration. Dependencies install before the
+source copy so code changes can reuse that layer.
+
+## December 15, 2026 — Brian's local Compose integration
+
+Brian approved Compose to start both apps and MongoDB together. Service
+names avoid host-specific addresses. A named volume preserves development
+data and a separate test project isolates the persistence check.
+
+## December 15, 2026 — Brian's local startup instructions
+
+Brian requested a clean installation check. Launching app.py inside its
+directory broke package-qualified imports in a nested feature example.
+Start both modules from the repository root to match Gunicorn and pytest.
+This avoids adding custom search paths to teammate environments.
+
+## December 16, 2026 — Brian's recovery test isolation
+
+Theo found that a separate project name still allowed local overrides to
+redirect writes and cleanup. Brian chose to pin the base file and validate
+the resolved MongoDB target and project volume before startup or cleanup.
+
+## December 16, 2026 — Brian's service networks
+
+Publishing no MongoDB port still let web and MongoDB share a network.
+Brian chose separate frontend and database networks. Only the API joins
+both, keeping database access in one service without a new dependency.
+
+## December 16, 2026 — Brian's reference checks
+
+Katie identified the risk of querying BSON references with strings. Matching
+strings alone allowed a malformed group ID in the shared example. Brian chose
+to check canonical IDs and membership here. The feature branches will test
+actual storage and queries once the writers and readers are available.
+
+## December 16, 2026 — Brian's status page
+
+Katie noted that a live API can report a database outage. Brian kept both
+liveness probes independent and added the existing readiness check to the
+page. Only a confirmed negative readiness response shows Unavailable.
+A failed request or inconsistent response leaves database state Unknown.

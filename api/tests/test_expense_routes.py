@@ -129,6 +129,32 @@ def test_group_owner_cannot_modify_others_bills(context, method, body):
     db.expenses.delete_one.assert_not_called()
 
 
+@pytest.mark.parametrize("former_payer", [True, False])
+def test_read_only_history(context, former_payer):
+    """Changing the parties in the request cannot unlock the saved bill."""
+    client, db, _ = context
+    db.groups.find_one.return_value["member_ids"].remove(C)
+    if former_payer:
+        bill = db.expenses.find_one.return_value
+        bill.update(
+            prepare_expense(
+                GROUP, A, dict(DATA, payer_id=str(C), participant_ids=[str(A), str(B)])
+            )
+        )
+    for changes in [
+        {"description": "new"},
+        {"payer_id": str(A), "participant_ids": [str(A)]},
+    ]:
+        response = client.patch(ITEM, json=dict(changes, expected_version=1))
+        assert (
+            response.status_code == 403
+            and response.json["error"] == "expense_read_only"
+        )
+    assert client.delete(ITEM, json=DELETE).status_code == 403
+    db.expenses.update_one.assert_not_called()
+    db.expenses.delete_one.assert_not_called()
+
+
 @pytest.mark.parametrize(
     "changes",
     [

@@ -82,6 +82,12 @@ def create_expense_blueprint(require_session):
         members = _members(database, current["group_id"], actor)
         if actor != current["creator_id"]:
             _reject("forbidden", 403)
+        # Check the saved parties first so a patch cannot remove the restriction.
+        if current["payer_id"] not in members or not members.issuperset(
+            current["participant_ids"]
+        ):
+            _reject("expense_read_only", 403)
+
         changes = _body()
         version = changes.pop("expected_version", None)
         if request.method == "DELETE":

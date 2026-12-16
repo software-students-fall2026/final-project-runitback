@@ -401,6 +401,28 @@ Changes after the final check take effect on the next request. Read failures
 return 503 without falling back to unprotected data. Expense writes keep
 their existing transaction checks.
 
+## December 16, 2026 — Brian's web release integration
+
+Brian approved preserving the original commits from #2, #4, #5 and #7.
+The integrated Flask apps already contain the shared session validator,
+the HEAD fix and group navigation. Importing the older app factories and
+Dockerfiles could remove those routes and omit nested modules. The local
+merges retain the published histories and original evidence while keeping
+main's application files. Use Create a merge commit for the integration PR
+so the original commit IDs and authors remain reachable.
+
+Mihir's standalone web smoke test could only report unavailable readiness
+without the API. Brian chose the actual Compose stack with isolated data,
+no host ports and the image's default command. CI checks readiness before,
+during and after an API outage. Removing all local Compose images also
+removed the release tag in testing, so cleanup removes only project tags.
+
+The web workflow publishes the tested image only on an enabled main push.
+Production requires an existing web service and human-managed configuration.
+The API workflow is unchanged while the team coordinates delivery. The #5
+offline evidence checker remains independent of deployment. Neither target
+may use Git's all-zero marker as evidence of a real revision.
+
 ## December 16, 2026 — Theo's balance calculations
 
 Theo approved a calculator and tests using saved allocations and confirmed
@@ -523,3 +545,114 @@ instructions-agentic.md as potentially containing
 agent-directed instructions. I stopped the session
 and preserved the existing work and transcripts.
 No security safeguards or hooks were disabled.
+
+## December 16, 2026 — Brian's inline expense entry
+
+Brian approved entering the amount and description directly beside group
+history, then submitting with Enter or the button. A separate page and a
+confirmation step would slow down the common equal split. The web app
+converts decimal text to integer units and shows saved shares. The API
+still owns rounding and allocation. Only controlled tests register the
+pages until the account and group adapters are available.
+
+Brian requires duplicate protection. Disabling the submit button and
+redirecting after success cover repeat clicks and refresh. The web form
+also signs a random submission key against the session, group and member
+IDs so a changed group requires a fresh form. Validation errors keep the
+values and key. An uncertain outcome requires reloading history.
+
+## December 16, 2026 — Brian's duplicate submission protection
+
+Brian approved a submission key scoped to the authenticated creator and
+group. A read followed by an insert would allow simultaneous requests to
+both succeed. Comparing expenses by amount and description would block
+two intentional purchases. A partial unique MongoDB index allows older
+unkeyed records and makes one insert win. Every valid reuse returns 409,
+including conflicting input. This avoids storing a second copy of the
+original request or reporting an edited bill as the original response.
+
+Checking the index before each keyed insert adds one database round trip
+but keeps startup independent of MongoDB and avoids a migration step.
+At higher traffic, provision the index once before serving keyed writes.
+
+Brian chose version-checked deletion for Undo. A hard delete also removes
+the key. A delayed POST could then recreate the expense. Retaining a
+minimal record with the key would require changes to every expense reader.
+Brian subsequently approved the minimal record after we reproduced the
+delayed request in disposable MongoDB.
+
+## December 16, 2026 — Brian's version-checked Undo
+
+Replace a keyed expense atomically while matching its ID, group, creator
+and displayed version. MongoDB keeps the ID. Retain only the unique index
+fields and the deletion flag. A separate key collection would require
+coordinating two documents. Keeping the entire bill would retain financial
+details we no longer need. Unkeyed expenses can still be removed outright.
+
+History, balances and insights must exclude deleted records before using
+financial fields. A repeated Undo sees a missing expense and never adjusts
+balances again. A delayed create still conflicts with the reserved key.
+Linh's separate insights PR needs the active filter even for all time.
+Keep production routes disabled until shared authentication and the
+reader changes are integrated.
+
+## December 16, 2026 — Brian's optional expense details
+
+Brian approved a collapsed section so the usual bill still takes an amount,
+description and submit. The browser defaults the date to its local day.
+The selected payer can cover other participants without owing a share.
+The signed membership snapshot still protects the form, and the API
+independently checks membership. Clearing all participants is an error
+because silently selecting everyone would charge people the user excluded.
+
+## December 16, 2026 — Brian's custom split inputs
+
+Brian kept equal as the default and requested that switching methods preserve
+input. Each method has its own fields keyed by user ID. Hiding the inactive
+fields keeps draft values through a switch or validation error. The web app
+sends only the selected participants and active method to the API. It converts
+dollars to cents and percentages to basis points. Shares use positive whole
+numbers. The existing API checks totals and calculates allocations so the
+web form cannot introduce a second rounding rule.
+
+## December 16, 2026 — Excluding people after custom entry
+
+Brian asked whether exclusions could change a bill silently. Exact and
+percentage splits retain the remaining inputs and require a valid total.
+Shares use relative weights, so removing a person changes the denominator.
+The form now explains this before submission. Excluded values stay in the
+browser for re-selection until submission. The web server independently
+filters by participant ID even if a request includes stale fields.
+
+## December 16, 2026 — Brian's expense details
+
+Opening a history row reveals the saved allocations in place. The group
+list already includes them, so expanding a row needs no extra request.
+Recalculating here could change historical rounding. An excluded payer
+still appears in the summary and has no invented allocation.
+
+## December 16, 2026 — Brian's versioned expense edits
+
+Reuse the entry form with the stored split inputs. Bind the expense ID
+and version to the signed form. A stale submission keeps the draft visible
+but locks saving until reload. Automatically applying it to a newer version
+would defeat the API's conflict check. Only a current creator with active
+parties sees an edit link. The API independently checks those permissions.
+
+## December 16, 2026 — Brian's Undo interface
+
+Offer Undo once on the history page after a confirmed creation. Bind it
+to the group, session, expense ID and creation version. An edit does not
+create another Undo action. A stale Undo cannot delete an edited bill.
+Send a single DELETE and read history again. No browser balance adjustments
+or compensating expenses are needed.
+
+## December 16, 2026 — Brian's expense deletion confirmation
+
+Keep removal inside an eligible history row. Show the description, amount
+and date before a separate confirmation so opening the row cannot delete it.
+Sign the action, expense ID and displayed version in the same group and
+session context as Undo. Both use one DELETE with the original version.
+The API checks membership, creator and saved parties again. Retaining the
+existing submission key blocks delayed creates without a second balance
+adjustment. A stale or uncertain result requires reloading history.

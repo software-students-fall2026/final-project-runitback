@@ -1,5 +1,8 @@
 # RunItBack
 
+[![API CI](https://github.com/software-students-fall2026/final-project-runitback/actions/workflows/api.yml/badge.svg?branch=main)](https://github.com/software-students-fall2026/final-project-runitback/actions/workflows/api.yml)
+[![Web CI/CD](https://github.com/software-students-fall2026/final-project-runitback/actions/workflows/web-ci-cd.yml/badge.svg?branch=main)](https://github.com/software-students-fall2026/final-project-runitback/actions/workflows/web-ci-cd.yml)
+
 The web app uses the API over HTTP. Only the API connects to MongoDB.
 It connects sign-in, groups, expenses, balances, repayments and Insights.
 See [API.md](API.md) for the contract and
@@ -119,6 +122,40 @@ Run `docker build -t runitback-web:local web` from the root, then
 `docker run --rm --env SECRET_KEY -p 127.0.0.1:5001:8080 runitback-web:local`.
 Check `curl -i http://127.0.0.1:5001/health` from another terminal.
 The standalone container has no API service at its default loopback address.
+
+## Verify and release the web image
+
+Run `sh tests/check_web_image.sh` from the root with Docker Compose supporting
+`!reset`. The check builds the current images and starts MongoDB, the API and
+web under a unique Compose project with no published ports. It checks login,
+signup and readiness, stops the API to verify that web stays live while
+readiness returns 503, then checks recovery. It removes its containers,
+networks, disposable volume and local image tags.
+
+[Web CI/CD](.github/workflows/web-ci-cd.yml) validates pull requests to
+`main` and pushes to `main`. It requires 80% web coverage and 90% coverage
+of `web/auth.py`. A production release requires all of the following.
+
+1. Configure an existing DigitalOcean App Platform web service at the app
+   root on port 8080 with readiness path `/ready`. Use a tag-based Docker Hub
+   image and disable automatic redeploys. Set `API_URL` to the deployed API
+   origin and supply a stable encrypted `SECRET_KEY` shared by all workers.
+   Leave `RUNITBACK_LOCAL_HTTP` unset. The API needs a MongoDB replica set
+   for snapshots and transactions.
+2. Restrict the GitHub `production` environment to `main`. Set variables
+   `DOCKERHUB_REPOSITORY` (web namespace/image), `DO_APP_ID` and
+   `DO_SERVICE_NAME`. A maintainer enters `DOCKERHUB_USERNAME`,
+   `DOCKERHUB_TOKEN` and `DIGITALOCEAN_ACCESS_TOKEN` as environment secrets.
+3. Leave the repository variable `WEB_DEPLOY_ENABLED` unset or false until
+   a release is authorized. When true, a passing push to `main` publishes
+   the tested web image tagged with the full commit SHA. The workflow checks
+   the target service, updates its image tag, waits for the active deployment
+   and checks HTTPS readiness. A pull request cannot publish or deploy.
+
+Record the previous healthy image tag before release. If recovery is needed,
+a maintainer can restore that tag on the same service and verify `/ready`
+and sign-in. The [optional offline verifier](tools/web_release/README.md)
+checks sanitized evidence only. API delivery is separate from this workflow.
 
 ## Add a feature to either image
 

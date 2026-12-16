@@ -2,13 +2,15 @@
 
 from copy import deepcopy
 from dataclasses import replace
+from datetime import datetime
 from threading import Lock
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
 import pytest
 
-from api.repayments import GroupSnapshot, Repayments
+from api.repayments import GroupSnapshot, Repayments, has_pending
+from api.splits import is_user_id
 
 BRIAN, MIHIR, THEO, DINNER, OTHER, PAYMENT = [f"{i:024x}" for i in range(1, 7)]
 MEMBERS = [BRIAN, MIHIR, THEO]
@@ -214,3 +216,159 @@ def test_only_saved_recipient(store):
             assert Repayments(store, DINNER, actor).confirm(pending["id"]) == FORBIDDEN
         assert Repayments(store, DINNER, BRIAN).confirm(pending["id"])[1] == 200
     assert len(store.attempts) == 2
+
+
+def test_direct_receipt(store):
+    """The recipient can record distinct equal receipts with fresh keys."""
+    recipient = Repayments(store, DINNER, BRIAN)
+    key = str(uuid4())
+    first, status = recipient.create(transfer(), key)
+    assert status == 201 and first["status"] == "confirmed"
+    assert first["created_at"] == first["confirmed_at"]
+    assert first["created_at"].endswith("Z")
+    assert datetime.fromisoformat(first["created_at"]).utcoffset().total_seconds() == 0
+    assert is_user_id(first["id"])
+    assert recipient.create(transfer(), key) == (first, 200)
+    second, status = recipient.create(transfer(), str(uuid4()))
+    assert status == 201 and first["id"] != second["id"]
+    assert recipient.history() == ([first, second], 200)
+    assert recipient.create(transfer(1001), str(uuid4())) == OVERPAYMENT
+    check_dinner(store, 1000, dinner().expenses)
+
+
+def test_matching_receipt_requires_explicit_confirmation(store):
+    """A separate $10 receipt cannot silently confirm a pending $10 send."""
+    key = str(uuid4())
+    sender = Repayments(store, DINNER, THEO)
+    recipient = Repayments(store, DINNER, BRIAN)
+    pending, _ = sender.create(transfer(), key)
+    before = store.read(DINNER)
+    assert recipient.create(transfer(), str(uuid4())) == CONFLICT
+    assert recipient.create(transfer(), key) == CONFLICT  # Different actor.
+    assert store.read(DINNER) == before
+    assert store.attempts == [0]
+    assert sender.create(transfer(), key) == (pending, 200)
+    confirmed, status = recipient.confirm(pending["id"])
+    assert status == 200 and confirmed["status"] == "confirmed"
+    assert confirmed["id"] == pending["id"]
+    assert confirmed["created_at"] == pending["created_at"]
+    separate, status = recipient.create(transfer(), str(uuid4()))
+    assert status == 201 and separate["id"] != confirmed["id"]
+    assert sender.history() == ([confirmed, separate], 200)
+    check_dinner(store, 1000, dinner().expenses)
+
+
+def test_receipt_replay_precedes_new_pending_match(store):
+    """An existing receipt UUID identifies its own record despite a later send."""
+    recipient = Repayments(store, DINNER, BRIAN)
+    key = str(uuid4())
+    receipt, _ = recipient.create(transfer(), key)
+    pending, _ = Repayments(store, DINNER, THEO).create(transfer(), str(uuid4()))
+    assert recipient.create(transfer(), key) == (receipt, 200)
+    assert recipient.create(transfer(), str(uuid4())) == CONFLICT
+    assert recipient.history() == ([receipt, pending], 200)
+    assert store.attempts == [0, 1]
+
+
+def test_ambiguous_receipt(store):
+    """Two equal pending sends require the recipient to pick an ID."""
+    sender = Repayments(store, DINNER, THEO)
+    recipient = Repayments(store, DINNER, BRIAN)
+    first, _ = sender.create(transfer(), str(uuid4()))
+    second, _ = sender.create(transfer(), str(uuid4()))
+    assert first["id"] != second["id"]
+    assert recipient.create(transfer(), str(uuid4())) == CONFLICT
+    assert recipient.history() == ([first, second], 200)
+    for row in (second, first):
+        assert recipient.create(transfer(), str(uuid4())) == CONFLICT
+        assert recipient.confirm(row["id"])[1] == 200
+    check_dinner(store, 1000, dinner().expenses)
+
+
+def test_request_and_payment_id_conflicts(store):
+    """Changing payload on retry or colliding with a saved ID cannot overwrite it."""
+    sender = Repayments(store, DINNER, THEO)
+    key = str(uuid4())
+    for invalid in (None, "bad", 4, []):
+        assert sender.create(transfer(), invalid) == CONFLICT
+    first, _ = sender.create(transfer(), key)
+    assert sender.create(transfer(999), key) == CONFLICT
+    assert sender.create(transfer(recipient=MIHIR), key) == CONFLICT
+    with patch("api.repayments.ObjectId", return_value=first["id"]):
+        assert sender.create(transfer(), str(uuid4())) == CONFLICT
+    assert sender.history() == ([first], 200)
+    assert store.attempts == [0]
+
+
+def test_group_scope():
+    """One actor's key in two groups is independent, as are departure checks."""
+    store = SnapshotStore(dinner(), dinner(OTHER))
+    key = str(uuid4())
+    first, _ = Repayments(store, DINNER, THEO).create(transfer(), key)
+    second, status = Repayments(store, OTHER, THEO).create(transfer(3000), key)
+    assert status == 201 and second["group_id"] == OTHER
+    recipient = Repayments(store, DINNER, BRIAN)
+    assert recipient.confirm(second["id"]) == MISSING
+    assert recipient.history() == ([first], 200)
+    assert has_pending(DINNER, THEO, [first])
+    assert has_pending(DINNER, BRIAN, [first])
+    assert not has_pending(DINNER, MIHIR, [first])
+    confirmed, _ = recipient.confirm(first["id"])
+    assert not has_pending(DINNER, THEO, [confirmed, second])
+    assert not has_pending(DINNER, BRIAN, [confirmed, second])
+
+
+def bill(payer, debtor, amount):
+    """A bill for one other member changes both net amounts."""
+    return {
+        "group_id": DINNER,
+        "payer_id": payer,
+        "amount_cents": amount,
+        "allocations": [{"user_id": debtor, "amount_cents": amount}],
+    }
+
+
+@pytest.mark.parametrize(
+    "group_id,data",
+    [
+        (OTHER, transfer()),
+        (DINNER, transfer(999)),
+        (DINNER, transfer(payer=MIHIR)),
+        (DINNER, transfer(recipient=OTHER)),
+    ],
+)
+def test_distinct_receipt_with_pending_send(group_id, data):
+    """A different group, amount or party allows a separate receipt within limits."""
+    group = dinner()
+    group.member_ids.add(OTHER)
+    group.expenses.append(bill(OTHER, MIHIR, 3000))
+    store = SnapshotStore(group, dinner(OTHER))
+    pending, _ = Repayments(store, DINNER, THEO).create(transfer(), str(uuid4()))
+    recipient = Repayments(store, group_id, data["recipient_id"])
+    receipt, status = recipient.create(data, str(uuid4()))
+    assert status == 201 and receipt["status"] == "confirmed"
+    assert store.read(DINNER).repayments[pending["id"]] == pending
+
+
+@pytest.mark.parametrize("change", ["expense", "other_pending", THEO, BRIAN])
+def test_recheck_on_confirmation(store, change):
+    """Keep other reservations and recheck the latest expenses and membership."""
+    sender = Repayments(store, DINNER, THEO)
+    recipient = Repayments(store, DINNER, BRIAN)
+    pending, _ = sender.create(transfer(2000), str(uuid4()))
+    if change == "other_pending":
+        sender.create(transfer(), str(uuid4()))
+    snapshot = store.read(DINNER)
+    if change in MEMBERS:
+        snapshot.member_ids.remove(change)
+        expected = FORBIDDEN
+    else:
+        decrease = 1000 if change == "other_pending" else 1001
+        snapshot.expenses.append(bill(THEO, BRIAN, decrease))
+        expected = OVERPAYMENT
+    store.groups[DINNER] = replace(snapshot, version=snapshot.version + 1)
+    assert recipient.confirm(pending["id"]) == expected
+    assert recipient.create(transfer(2000), str(uuid4())) == (
+        FORBIDDEN if change in MEMBERS else CONFLICT
+    )
+    assert store.read(DINNER).repayments == snapshot.repayments

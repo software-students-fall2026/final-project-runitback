@@ -132,6 +132,8 @@ Renaming a group you are not in returns 403 `forbidden`.
 
 Opening an invite saves `pending_invite` in the web session. Signup and login
 keep it and redirect to `/invite/resume`, where the user confirms joining.
+The form submits the code it shows. If another tab has saved a newer invite, the
+page returns 409 and joins neither group.
 
 Run `RUNITBACK_LOCAL_SEED=1 python -m api.seed` to add the example's users and Dinner group to the
 configured database. It prints their password and the invite code.

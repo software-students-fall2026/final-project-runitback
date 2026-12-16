@@ -381,6 +381,23 @@ In isolated copies, skipping validation now fails 14 tests. Returning floats
 in just one mode fails two tests for equal splits and one each for exact,
 percentage and weighted splits. All 46 pass with the unchanged calculator.
 
+## December 16, 2026 — Brian's membership checks on expense reads
+
+Expense history and Insights checked membership before reading bills. A
+departure between those queries could expose a later bill. A final membership
+check alone misses a person leaving and rejoining during the same request.
+
+Use a read-only MongoDB snapshot session for each request. Check the group
+and consume the expense cursor in that session, using the replica set already
+required by the ledger. This avoids adding a membership version to every
+group operation or rejecting reads whenever an unrelated bill changes.
+
+The first read fixes the point in time. An authorized request may finish
+with its earlier history after removal or group deletion. It cannot include
+later bills. New requests check access again. A failed snapshot returns 503
+without retrying outside the snapshot. This decision applies to history and
+Insights only. Expense writes keep their existing transaction checks.
+
 ## December 16, 2026 — Theo's balance calculations
 
 Theo approved a calculator and tests using saved allocations and confirmed

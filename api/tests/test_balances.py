@@ -28,6 +28,59 @@ def test_empty_history():
     ]
 
 
+def pizza_and_cab():
+    """Use the same two saved bills for balances and the Insights query."""
+    brian, mihir, theo = MEMBERS
+    expenses = [
+        {
+            "_id": ObjectId(f"{number:024x}"),
+            "group_id": ObjectId(GROUP),
+            "description": description,
+            "expense_date": date,
+            "payer_id": ObjectId(payer),
+            "amount_cents": total,
+            "allocations": [
+                {"user_id": ObjectId(uid), "amount_cents": share} for uid in MEMBERS
+            ],
+        }
+        for number, description, date, payer, total, share in [
+            (7, "Pizza", "2026-12-15", brian, 6000, 2000),
+            (8, "Cab", "2026-12-16", mihir, 3000, 1000),
+        ]
+    ]
+    pending = dict(
+        PAYMENT,
+        payer_id=theo,
+        recipient_id=brian,
+        amount_cents=3000,
+        status="pending",
+        confirmed_at=None,
+    )
+    confirmed = dict(pending, status="confirmed", confirmed_at="2026-12-16T21:00:00Z")
+    return expenses, pending, confirmed
+
+
+def test_pizza_and_cab():
+    """Theo settles with Brian once, without changing either saved bill."""
+    brian, mihir, theo = MEMBERS
+    expenses, pending, confirmed = pizza_and_cab()
+    original = deepcopy(expenses)
+    before = calculate_balances(GROUP, MEMBERS, expenses, [])
+    assert before == [
+        {"user_id": brian, "balance_cents": 3000},
+        {"user_id": mihir, "balance_cents": 0},
+        {"user_id": theo, "balance_cents": -3000},
+    ]
+    assert calculate_balances(GROUP, MEMBERS, expenses, [pending]) == before
+    settled = [{"user_id": uid, "balance_cents": 0} for uid in MEMBERS]
+    assert calculate_balances(GROUP, MEMBERS, expenses, [confirmed]) == settled
+    assert (
+        calculate_balances(GROUP, MEMBERS, expenses, [confirmed, confirmed.copy()])
+        == settled
+    )
+    assert expenses == original
+
+
 def test_repeated_payment_in_storage_and_json():
     """One repayment can appear with a MongoDB ID or a public JSON ID."""
     stored = dict(

@@ -24,6 +24,8 @@
 **/*_test.py
 **/conftest.py
 **/requirements-dev.txt
+env.example
+README.md
 **/node_modules
 **/.DS_Store
 **/*.log

@@ -1,5 +1,11 @@
 # RunItBack web
 
+Mihir wrote this guide before the parts were combined. The invitation handler
+is now in `group_pages.py` and the account adapter is in `account_client.py`,
+so read those two sections as the contracts they follow. Keep
+`WEB_DEPLOY_ENABLED=false` for now. The workflow tests the web image without an
+API, so `/ready` returns 503 there and an enabled deployment would stop.
+
 ## Local accounts for Yash and Linh
 
 From the repository root, use Python 3.12 in a Unix shell or Git Bash.

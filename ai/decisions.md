@@ -225,3 +225,9 @@ Brian requested a clean installation check. Launching app.py inside its
 directory broke package-qualified imports in a nested feature example.
 Start both modules from the repository root to match Gunicorn and pytest.
 This avoids adding custom search paths to teammate environments.
+
+## December 15, 2026 — Brian's expense calculations
+
+Brian chose positive integer cents and unique participant IDs. Rejecting
+duplicates before building a lookup prevents a repeated selection from
+quietly disappearing. Group membership belongs to the calling feature.

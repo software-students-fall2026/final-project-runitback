@@ -89,7 +89,7 @@ Each collection uses `_id` and `created_at`. Store group names, `owner_id`,
 `member_ids` and `invite_code` on groups. On expenses keep `group_id`,
 `creator_id`, the input fields and final allocations together. Set
 `updated_at` on edits. For equal splits use ascending user ID to break
-remainder ties. Specify other split inputs with the expense feature.
+remainder ties. See the split inputs below.
 
 Repayments store `group_id`, both party IDs, `amount_cents`, `status`
 (`pending` or `confirmed`) and nullable `confirmed_at`. Payers may record a
@@ -99,3 +99,10 @@ amounts only. The example shows the balance after one confirmed payment.
 
 Run `python -m pytest tests/test_contracts.py` from the root. These tests
 check example consistency. Each feature owner still needs endpoint tests.
+
+## Expense split inputs
+
+Use positive integer `amount_cents` and a nonempty `participant_ids` list of
+distinct lowercase 24-character hexadecimal user IDs. Omit excluded users,
+including the payer if they do not share the expense. The caller checks
+group membership.

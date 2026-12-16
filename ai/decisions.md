@@ -126,3 +126,7 @@ Brian accepted Mihir's findings and requested three isolated changes.
 - An approved fast-forward could go directly to main or master. Check the
   destination ref before the history and privacy checks. A reviewed commit
   still needs a pull request to reach either branch.
+- Codex matches command prefixes by position. Cover the team's origin and
+  upstream-tracking argument orders in the project rules and test them with
+  the policy evaluator. Keep the hooks as independent checks because prefixes
+  cannot cover arbitrary arguments. Global settings stay unchanged.

@@ -690,3 +690,32 @@ copying unfinished account code or enabling production writes before the
 owners agree on atomic updates. Balances, repayment limits and departure
 checks use the same active bills. Deleted expense markers preserve submission
 keys and must never create debt.
+
+## December 16, 2026 — Theo’s balances preview
+
+Theo approved a test-only Flask preview while the repayment API is pending.
+Registering the page now with sample data as a fallback could make an outage
+look like a real balance. Only tests supply API responses. The page keeps
+pending payments out of the official balance but reserves them on both sides
+so the form shows how much is still available with each member.
+Theo chose a review step over one-click recording so members can check who
+paid whom and how much before recording money exchanged outside RunItBack.
+The proposed idempotency header still needs Brian’s compatibility review.
+
+Codex found a mismatch during review. A separate $10 receipt could create
+a new entry in the preview but confirm an existing pending payment in the
+service. Matching amounts alone cannot identify which payment was received.
+Codex chose to prompt for review of the pending payment by ID first. A
+separate equal receipt can then be recorded. A true retry uses the same key.
+The preview and service now return `409 request_conflict` for an ambiguous
+receipt without changing balances or history. Senders can still record
+equal payments.
+
+## December 16, 2026 — Theo’s protected balances page
+
+Theo approved injecting the host’s login check and group loader while the
+team integrates its branches. Importing unfinished modules would block
+independent tests. The page checks the group and signed-in identity before
+calling the API and leaves session validation and CSRF protection with the
+host. Only tests register the blueprint. Keeping the preview separate lets
+an API failure surface without showing sample payments.

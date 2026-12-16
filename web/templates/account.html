@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Your account{% endblock %}
+{% block content %}
+  <div class="status"><span aria-hidden="true">✓</span> Signed in</div>
+  <h1 id="page-title">Your account</h1>
+  <p class="subtitle">You’re logged in to RunItBack.</p>
+  <form method="post" action="{{ url_for('auth.logout') }}">
+    <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
+    <button type="submit">Log out <span aria-hidden="true">→</span></button>
+  </form>
+{% endblock %}

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% set heading = 'Create your account' if signing_up else 'Welcome back' %}
+{% block title %}{{ 'Sign up' if signing_up else 'Log in' }}{% endblock %}
+{% block content %}
+  <h1 id="page-title">{{ heading }}</h1>
+  <p class="subtitle">{{ 'Choose a username and password to get started.' if signing_up else 'Log in to your RunItBack account.' }}</p>
+  {% if error %}
+    <div class="error" role="alert" id="form-error">{{ error }}</div>
+  {% endif %}
+  <form method="post" action="{{ url_for('auth.signup' if signing_up else 'auth.login') }}"{% if error %} aria-describedby="form-error"{% endif %}>
+    <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
+    <div class="field">
+      <label for="username">Username</label>
+      <input id="username" name="username" type="text" value="{{ username }}" autocomplete="username" autocapitalize="none" spellcheck="false" required{% if signing_up %} aria-describedby="username-hint"{% endif %}>
+      {% if signing_up %}
+        <small id="username-hint">3–32 letters (A–Z), numbers or underscores.</small>
+      {% endif %}
+    </div>
+    <div class="field">
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="{{ 'new-password' if signing_up else 'current-password' }}" minlength="12" maxlength="128" required{% if signing_up %} aria-describedby="password-hint"{% endif %}>
+      {% if signing_up %}
+        <small id="password-hint">Use 12–128 characters.</small>
+      {% endif %}
+    </div>
+    {% if signing_up %}
+      <div class="field">
+        <label for="password_confirmation">Confirm password</label>
+        <input id="password_confirmation" name="password_confirmation" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+      </div>
+    {% endif %}
+    <button type="submit">{{ 'Create account' if signing_up else 'Log in' }} <span aria-hidden="true">→</span></button>
+  </form>
+  <p class="switch">
+    {% if signing_up %}
+      Already have an account? <a href="{{ url_for('auth.login') }}">Log in</a>
+    {% else %}
+      New to RunItBack? <a href="{{ url_for('auth.signup') }}">Create an account</a>
+    {% endif %}
+  </p>
+{% endblock %}

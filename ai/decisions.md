@@ -172,3 +172,12 @@ shared MongoDB connection and integration. API.md maps the proposed requests
 to Mihir's AccountService in PR #2. A shared JSON example gives the team
 consistent IDs, allocations and balances while the routes are being built.
 The example tests validate the data and leave feature behavior to its owners.
+
+## December 15, 2026 — Brian's MongoDB readiness check
+
+Brian kept MongoDB access in the API to avoid separate database clients
+and permission rules in the web app. The Flask factory creates a lazy
+PyMongo client following the course example's MONGO_URI and MONGO_DBNAME
+configuration. A separate readiness probe detects outages and recovery
+while preserving the existing health check. Since the two applications
+now have different dependencies, combined tests install both sets.

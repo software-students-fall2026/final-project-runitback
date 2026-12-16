@@ -1,6 +1,6 @@
 # RunItBack API contracts
 
-The web app calls the Flask API over HTTP. Only the health endpoint is
+The web app calls the Flask API over HTTP. Only the two probes below are
 implemented on this branch. The feature routes are proposed contracts for
 parallel development. Use [the shared example](tests/dinner.json) as mock
 data until the owners implement them. It contains no credentials.
@@ -10,6 +10,12 @@ data until the owners implement them. It contains no credentials.
 | GET | Success | When MongoDB is down |
 | --- | --- | --- |
 | `/api/health` | 200 `{"status":"ok"}` | Same response |
+| `/api/ready` | 200 `{"ready":true}` | 503 `{"ready":false}` |
+
+Readiness pings MongoDB on every request. It does not verify collections,
+indexes or account availability. In an API request, use
+`current_app.extensions["mongo"]` for the configured PyMongo database.
+Each Flask app owns one client. Only the API accesses MongoDB.
 
 ## Shared rules for feature routes
 

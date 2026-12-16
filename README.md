@@ -1,9 +1,22 @@
 # RunItBack
 
-The Flask web app checks the Flask API over HTTP. For feature work see [API.md](API.md) and the
-[shared example](tests/dinner.json). Run `web/.venv/bin/python -m pytest tests/test_contracts.py`
-in the web environment below to check the example. Authentication and
+The Flask web app checks the Flask API over HTTP. The API connects to
+MongoDB. For feature work see [API.md](API.md) and the
+[shared example](tests/dinner.json). Run `.venv/bin/python -m pytest tests/test_contracts.py`
+in the combined environment below to check the example. Authentication and
 group features are still in development.
+
+## Check MongoDB connectivity
+
+Only the API reads `MONGO_URI` and `MONGO_DBNAME`. These
+default to `mongodb://127.0.0.1:27017` and `runitback`. Set overrides before
+starting the API. Run MongoDB locally to test readiness.
+
+`GET /api/health` reports process liveness. `GET /api/ready` pings the
+configured database with a 1.5-second client timeout. During an outage
+expect 503 and `{"ready":false}`. The web page can still show Connected
+because it checks the API process. Run `.venv/bin/python -m pytest api/tests/test_ready.py`
+from the root in the combined environment to test failure and recovery.
 
 ## Run locally
 
@@ -61,16 +74,19 @@ applies only to that command. Restart both with `python app.py` to use the defau
 
 ## Run the tests
 
-After installing both environments, run the following from the repository
-root. The web environment currently includes all dependencies needed by the
-API and privacy tests. Neither server needs to be running.
+The API needs PyMongo and the web app needs Requests. Install both sets
+in a combined Python 3.12 environment for root discovery. The tests use
+mock responses and need no running services.
 
 ```sh
-web/.venv/bin/python -m coverage run --source=api,web --omit='*/tests/*,*/.venv/*' -m pytest
-web/.venv/bin/python -m coverage report -m
+python3 -m venv .venv
+.venv/bin/python -m pip install -r api/requirements.txt -r web/requirements.txt
+.venv/bin/python -m coverage run --source=api,web --omit='*/tests/*,*/.venv/*' -m pytest
+.venv/bin/python -m coverage report -m
 ```
 
-Check the 80% threshold separately for each application from the root.
+After installing each subsystem environment as described above, check
+the 80% threshold independently from the root.
 
 ```sh
 api/.venv/bin/python -m coverage run --source=api --omit='*/tests/*,*/.venv/*' -m pytest api
@@ -79,6 +95,5 @@ web/.venv/bin/python -m coverage run --source=web --omit='*/tests/*,*/.venv/*' -
 web/.venv/bin/python -m coverage report -m --fail-under=80
 ```
 
-Inside either subsystem with its environment active, `python -m pytest tests`
-runs just that suite. Web tests simulate responses and check the exact URL
+Inside either subsystem, `.venv/bin/python -m pytest tests` runs that suite. Web tests simulate responses and check the exact URL
 requested. Use the browser steps above to check the live connection.

@@ -22,6 +22,9 @@
         </section>
       {% else %}
         {% set actor = group.user_id %}
+        {% macro csrf_field() -%}
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        {%- endmacro %}
         {% macro name(uid) -%}
           {{ 'You' if uid == actor else group.names.get(uid, 'Former member') }}
         {%- endmacro %}
@@ -67,6 +70,7 @@
                   </p>
                 {% endif %}
                 <form method="post">
+                  {{ csrf_field() }}
                   <input type="hidden" name="key" value="{{ review.key }}">
                   <button name="action" value="save">{{ 'Confirm receipt' if payment.id else 'Mark as sent' if sending else 'Record as received' }}</button>
                   <button class="cancel" name="action" value="back">{{ 'Back' if payment.id else 'Back and edit' }}</button>
@@ -90,6 +94,7 @@
                       <small>{{ name(row.payer_id) }} marked this as sent.</small>
                       {% if pending|length > 1 %}<small id="sent-{{ row.id }}">{{ timestamp(row) }}</small>{% endif %}
                       <form method="post">
+                        {{ csrf_field() }}
                         <input type="hidden" name="payment_id" value="{{ row.id }}">
                         <button name="action" value="receipt"
                                 {% if pending|length > 1 %}aria-describedby="sent-{{ row.id }}"{% endif %}
@@ -114,6 +119,7 @@
                       <summary>Record a separate payment</summary>
                   {% endif %}
                   <form method="post">
+                    {{ csrf_field() }}
                     <input type="hidden" name="action" value="review">
                     {% if error %}<p role="alert" id="problem" tabindex="-1" autofocus>{{ error }}</p>{% endif %}
                     <fieldset {% if error and member not in choices %}aria-describedby="problem"{% endif %}>
@@ -143,7 +149,7 @@
                 {% endif %}
               {% endif %}
               {% if balance or pending %}
-                <p class="note">Pay outside the app with Venmo, Zelle or cash. RunItBack only records payments.</p>
+                <p class="note">Pay outside the app with Venmo, Zelle, other payment apps, or cash. RunItBack only records payments.</p>
               {% endif %}
             </section>
             <div class="stack">

@@ -59,7 +59,10 @@ def test_partial_balance(scenario, label, pending, action):
     assert f"{pending} · Pending</strong>" in html
     assert "Available to record</span><strong>$20.00" in html
     assert "$10.00" in html and action in html
-    assert "Venmo, Zelle or cash" in html and "RunItBack only records" in html
+    assert (
+        "Venmo, Zelle, other payment apps, or cash" in html
+        and "RunItBack only records" in html
+    )
     assert "Confirm receipt" not in html and "Mark as sent" not in html
     assert ('value="receipt"' in html) == (scenario == "brian")
     assert 'name="viewport"' in html and 'for="amount"' in html

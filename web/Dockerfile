@@ -12,7 +12,9 @@ RUN python -m pip install --no-cache-dir -r /app/web/requirements.txt \
     && groupadd --system app \
     && useradd --system --gid app --no-create-home app
 
-COPY . /app/web/
+COPY __init__.py app.py auth.py /app/web/
+COPY templates/ /app/web/templates/
+COPY static/ /app/web/static/
 
 USER app
 EXPOSE 8080

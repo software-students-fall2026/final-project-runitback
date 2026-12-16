@@ -15,11 +15,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
           cache: pip
@@ -52,7 +52,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
@@ -86,18 +86,20 @@ jobs:
             echo 'Readiness check failed.' >&2
             exit 1
           fi
+          docker exec web-smoke test ! -e /app/web/tests
+          docker exec web-smoke test ! -e /app/web/env.example
           for path in login signup; do
             status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 5 "http://127.0.0.1:8080/${path}")"
             [[ "$status" == 200 ]]
           done
 
       - name: Save tested image
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: steps.smoke.outputs.ready == 'true' && vars.WEB_DEPLOY_ENABLED == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: docker save "runitback-web:${GITHUB_SHA}" | gzip > "${RUNNER_TEMP}/web-image.tar.gz"
 
       - name: Upload tested image
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v4
+        if: steps.smoke.outputs.ready == 'true' && vars.WEB_DEPLOY_ENABLED == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: web-image-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/web-image.tar.gz
@@ -126,11 +128,11 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$DOCKERHUB_REPOSITORY" =~ ^[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*$ ]]
-          [[ "$DO_APP_ID" =~ ^[0-9a-fA-F-]{36}$ ]]
+          [[ "$DO_APP_ID" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]
           [[ "$DO_SERVICE_NAME" =~ ^[a-zA-Z0-9-]+$ ]]
 
       - name: Download tested image
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: web-image-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}
@@ -141,7 +143,7 @@ jobs:
           docker tag "runitback-web:${GITHUB_SHA}" "${DOCKERHUB_REPOSITORY}:${GITHUB_SHA}"
 
       - name: Authenticate to Docker Hub
-        uses: docker/login-action@v3
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -150,7 +152,7 @@ jobs:
         run: docker push "${DOCKERHUB_REPOSITORY}:${GITHUB_SHA}"
 
       - name: Install doctl
-        uses: digitalocean/action-doctl@v2
+        uses: digitalocean/action-doctl@3cb3953159719656269e044e0e24ca16dd2a690f # v2
         with:
           token: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
 
@@ -203,6 +205,12 @@ jobs:
           }
 
           if ! is_active; then
+            # Refuse a stale full-spec write if another maintainer changed the app.
+            get_app
+            jq -e --slurpfile prior "$workdir/original.json" '.[0].spec == $prior[0]' "$workdir/app.json" >/dev/null || {
+              echo 'App configuration changed. Review the latest spec before retrying.' >&2
+              exit 1
+            }
             doctl apps update "$DO_APP_ID" --spec "$workdir/spec.json" --output json > "$workdir/update.json" 2> "$workdir/doctl-error.log" || {
               echo 'DigitalOcean app update failed.' >&2
               exit 1

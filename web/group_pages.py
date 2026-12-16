@@ -3,7 +3,7 @@
 import re
 
 import requests
-from werkzeug.exceptions import ServiceUnavailable
+from werkzeug.exceptions import HTTPException, ServiceUnavailable
 from flask import (
     Blueprint,
     abort,
@@ -239,6 +239,53 @@ def resume():
     return redirect(url_for(".groups"), code=303)
 
 
+def _valid_insights(summary):
+    """Reject incompatible or malformed dashboard responses."""
+    if not isinstance(summary, dict):
+        return False
+
+    fields = (
+        "total_cents",
+        "expense_count",
+        "group_spending_cents",
+        "personal_share_cents",
+        "amount_paid_cents",
+    )
+    if not all(
+        isinstance(summary.get(field), int)
+        and not isinstance(summary[field], bool)
+        and summary[field] >= 0
+        for field in fields
+    ):
+        return False
+
+    if "largest_expense" not in summary:
+        return False
+    largest = summary["largest_expense"]
+    if largest is not None and not _valid_insight_row(largest, "description"):
+        return False
+
+    return all(
+        isinstance(summary.get(series), list)
+        and all(_valid_insight_row(row, label) for row in summary[series])
+        for series, label in (
+            ("spending_over_time", "period"),
+            ("paid_by_member", "user_id"),
+        )
+    )
+
+
+def _valid_insight_row(row, label):
+    """Validate the fields required to render a metric or chart row."""
+    return (
+        isinstance(row, dict)
+        and isinstance(row.get(label), str)
+        and isinstance(row.get("amount_cents"), int)
+        and not isinstance(row["amount_cents"], bool)
+        and row["amount_cents"] >= 0
+    )
+
+
 @pages.get("/groups/<group_id>/insights")
 @login_required
 def insights(group_id):
@@ -252,10 +299,20 @@ def insights(group_id):
         filters = {k: v for k, v in (("month", month), ("year", year)) if v}
         try:
             summary = _read(f"/{group_id}/insights", filters)
-        except ServiceUnavailable:
-            error, status = (
+            if not _valid_insights(summary):
+                summary = None
+                raise ServiceUnavailable
+        except HTTPException as failure:
+            messages = {
+                400: "Invalid period. Choose a valid month or year.",
+                401: "Your session expired. Please sign in again.",
+                403: "You no longer have access to this group.",
+                404: "This group could not be found.",
+            }
+            status = failure.code if failure.code in messages else 503
+            error = messages.get(
+                status,
                 "Insights are temporarily unavailable. Try again shortly.",
-                503,
             )
     return (
         render_template(

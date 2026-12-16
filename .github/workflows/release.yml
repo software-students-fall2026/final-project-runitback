@@ -1,0 +1,91 @@
+name: Release a tested image
+
+# API CI and Web CI/CD call this after their checks pass on main.
+on:
+  workflow_call:
+    inputs:
+      service:
+        description: Service name in deploy/app.yaml (api or web)
+        required: true
+        type: string
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: true
+      DOCKERHUB_TOKEN:
+        required: true
+      DIGITALOCEAN_ACCESS_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish to Docker Hub
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TESTED: runitback-${{ inputs.service }}:${{ github.sha }}
+      PUBLISHED: yash9798/runitback-${{ inputs.service }}
+    steps:
+      - name: Download tested image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ inputs.service }}-image-${{ github.run_id }}-${{ github.sha }}
+          path: ${{ runner.temp }}
+
+      - name: Load tested image
+        run: |
+          docker load --input "${RUNNER_TEMP}/image.tar.gz"
+          docker tag "$TESTED" "${PUBLISHED}:${GITHUB_SHA}"
+          docker tag "$TESTED" "${PUBLISHED}:latest"
+
+      - name: Authenticate to Docker Hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Push commit and latest tags
+        run: |
+          docker push "${PUBLISHED}:${GITHUB_SHA}"
+          docker push "${PUBLISHED}:latest"
+
+  deploy:
+    name: Deploy to DigitalOcean
+    needs: publish
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    # Both services share one app, so only one release may update it at a time.
+    # GitHub may drop a waiting release. The next one also deploys its image.
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Skip if main has a newer commit
+        id: main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          newest="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          echo "newest=$newest" >> "$GITHUB_OUTPUT"
+          [ "$newest" = "$GITHUB_SHA" ] || echo "::notice::Skipped. A newer commit will deploy."
+
+      - name: Install doctl
+        if: steps.main.outputs.newest == github.sha
+        uses: digitalocean/action-doctl@3cb3953159719656269e044e0e24ca16dd2a690f # v2
+        with:
+          token: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
+
+      - name: Update the app, wait until it is ready and verify both tags
+        if: steps.main.outputs.newest == github.sha
+        env:
+          DO_APP_ID: ${{ vars.DO_APP_ID }}
+          SERVICE: ${{ inputs.service }}
+        run: python3 -m deploy.release "$SERVICE" yash9798 "$GITHUB_SHA"

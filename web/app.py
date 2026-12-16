@@ -16,9 +16,12 @@ _DEFAULT = object()
 
 
 def _probe(url):
-    """Return the API response, treating transport and JSON failures as unknown."""
+    """Return the API response, treating transport and JSON failures as unknown.
+
+    The API can take two seconds to report a database outage, so wait longer.
+    """
     try:
-        response = requests.get(url, timeout=2, allow_redirects=False)
+        response = requests.get(url, timeout=3, allow_redirects=False)
         return response.status_code, response.json()
     except requests.RequestException:
         return None, None
@@ -35,9 +38,17 @@ def _database_status(api_url):
     return "Unknown"
 
 
+def format_cents(cents):
+    """Format integer cents without floating-point rounding."""
+    sign = "-" if cents < 0 else ""
+    dollars, remainder = divmod(abs(cents), 100)
+    return f"{sign}${dollars}.{remainder:02d}"
+
+
 def create_app(accounts=_DEFAULT, *, secret_key=None):
     """Configure the real account adapter unless the caller injects a test service."""
     app = Flask(__name__)
+    app.jinja_env.filters["money"] = format_cents
     api_url = os.getenv("API_URL", "http://127.0.0.1:5002").rstrip("/")
     app.config.update(
         API_URL=api_url,

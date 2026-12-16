@@ -48,9 +48,9 @@ def test_connected(get, monkeypatch, base_url, expected_url):
     assert b"Backend API: Connected" in response.data
     assert b"Database: Ready" in response.data
     assert get.call_args_list == [
-        call(expected_url, timeout=2, allow_redirects=False),
+        call(expected_url, timeout=3, allow_redirects=False),
         call(
-            expected_url.replace("/health", "/ready"), timeout=2, allow_redirects=False
+            expected_url.replace("/health", "/ready"), timeout=3, allow_redirects=False
         ),
     ]
 

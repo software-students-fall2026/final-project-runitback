@@ -1,9 +1,10 @@
 """HTTP tests for the Insights endpoint authorization boundary."""
 
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 from bson import ObjectId
+from pymongo.errors import PyMongoError
 from flask import abort, make_response, request
 from api.insights import detailed_group_insights
 
@@ -160,3 +161,49 @@ def test_insights_metrics_accept_string_actor_id():
 
     assert result["personal_share_cents"] == 1000
     assert result["amount_paid_cents"] == 1000
+
+
+def test_insights_session_database_failure():
+    """Session database outages return a generic JSON 503."""
+    client, group, _ = insights_client()
+    database = client.application.extensions["mongo"]
+    database["sessions"] = Mock()
+    database["sessions"].find_one.side_effect = PyMongoError("internal detail")
+
+    response = client.get(
+        f"/api/groups/{group}/insights",
+        headers={"Authorization": "Bearer " + "x" * 43},
+    )
+
+    assert response.status_code == 503
+    assert response.get_json() == {"error": "account_unavailable"}
+    assert response.cache_control.no_store
+
+
+@pytest.mark.parametrize("failure", ["group", "query", "cursor"])
+@patch("api.group_access.require_session", _validator)
+def test_insights_database_failure(failure):
+    """Database read failures never expose internal details."""
+    client, group, _ = insights_client()
+    database = client.application.extensions["mongo"]
+    error = PyMongoError("internal detail")
+
+    def broken_cursor():
+        yield database["expenses"].documents[0]
+        raise error
+
+    if failure == "group":
+        database["groups"].find_one = Mock(side_effect=error)
+    elif failure == "query":
+        database["expenses"].find = Mock(side_effect=error)
+    else:
+        database["expenses"].find = Mock(return_value=broken_cursor())
+
+    response = client.get(
+        f"/api/groups/{group}/insights",
+        headers={"Authorization": "Bearer valid"},
+    )
+
+    assert response.status_code == 503
+    assert response.get_json() == {"error": "unavailable"}
+    assert response.cache_control.no_store

@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% if group %}{{ group.name }} · {% endif %}Balances · RunItBack</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='balances.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='group_nav.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='site_header.css') }}">
+  </head>
+  <body>
+    {% include "site_header.html" %}
+    <main class="wrap">
+      {% include "group_nav.html" %}
+      {% if failure %}
+        <div class="group"><h1>Balances</h1></div>
+        <section>
+          <p role="alert">{{ failure }}</p>
+          <a href="{{ request.path }}">Reload history</a>
+        </section>
+      {% else %}
+        {% set actor = group.user_id %}
+        {% macro csrf_field() -%}
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        {%- endmacro %}
+        {% macro name(uid) -%}
+          {{ 'You' if uid == actor else group.names.get(uid, 'Former member') }}
+        {%- endmacro %}
+        {% macro timestamp(row) -%}
+          <time datetime="{{ row.confirmed_at or row.created_at }}">{{ row.when.strftime('%b %d, %Y · %H:%M UTC') }}</time>
+        {%- endmacro %}
+        {% set direction = "You owe" if balance < 0 else "You're owed" if balance > 0 else "Settled" %}
+        <div class="group">
+          <h1>{{ group.name }}</h1>
+          <span>{{ group.member_ids|length }} {{ 'member' if group.member_ids|length == 1 else 'members' }}</span>
+        </div>
+        {% if notice %}<div class="receipt" role="status">{{ notice }}</div>{% endif %}
+        {% if not net %}
+          <section>
+            <h2>No balances yet</h2>
+            <p>Balances will appear here after the group adds its first expense.</p>
+          </section>
+        {% else %}
+          <div class="layout">
+            <section class="entry" aria-labelledby="your-balance">
+              <h2 id="your-balance">{{ direction }}</h2>
+              <strong class="total">{{ dollars(balance) }}</strong>
+              {% if review %}
+                {% set payment = review.payment %}
+                {% set sending = payment.payer_id == actor %}
+                <h3 class="review-title" tabindex="-1" autofocus>{{ 'Review receipt' if payment.id else 'Review payment' }}</h3>
+                <dl class="breakdown">
+                  <div><dt>From</dt><dd>{{ name(payment.payer_id) }}</dd></div>
+                  <div><dt>To</dt><dd>{{ name(payment.recipient_id) }}</dd></div>
+                  {% if payment.id %}
+                    {% set original = pending|selectattr('id', 'equalto', payment.id)|first %}
+                    <div><dt>Marked sent</dt><dd>{{ timestamp(original) }}</dd></div>
+                  {% endif %}
+                  <div><dt>Amount</dt><dd>{{ dollars(payment.amount_cents) }}</dd></div>
+                </dl>
+                {% if sending %}
+                  <p>Your balance stays the same until {{ name(payment.recipient_id) }} confirms receipt.</p>
+                {% else %}
+                  {% set remaining = balance - payment.amount_cents %}
+                  <p>Only confirm money you’ve received.
+                    {% if remaining %}You’ll still be owed {{ dollars(remaining) }}.
+                    {% else %}You’ll be settled in this group.{% endif %}
+                  </p>
+                {% endif %}
+                <form method="post">
+                  {{ csrf_field() }}
+                  <input type="hidden" name="key" value="{{ review.key }}">
+                  <button name="action" value="save">{{ 'Confirm receipt' if payment.id else 'Mark as sent' if sending else 'Record as received' }}</button>
+                  <button class="cancel" name="action" value="back">{{ 'Back' if payment.id else 'Back and edit' }}</button>
+                </form>
+              {% else %}
+                {% if conflict %}
+                  <p role="alert" tabindex="-1" autofocus>
+                    A {{ dollars(conflict.amount_cents) }} payment from {{ name(conflict.payer_id) }} is already pending.
+                    Choose “Review receipt” below to check the payment.
+                    If you received a separate payment for the same amount, record it after resolving all matches.
+                  </p>
+                {% endif %}
+                {% for row in pending %}
+                  {% set incoming = row.recipient_id == actor %}
+                  <div class="pending">
+                    <div class="pair">
+                      <strong>{{ 'Incoming' if incoming else 'Outgoing' }} · Pending</strong>
+                      <strong>{{ dollars(row.amount_cents) }}</strong>
+                    </div>
+                    {% if incoming %}
+                      <small>{{ name(row.payer_id) }} marked this as sent.</small>
+                      {% if pending|length > 1 %}<small id="sent-{{ row.id }}">{{ timestamp(row) }}</small>{% endif %}
+                      <form method="post">
+                        {{ csrf_field() }}
+                        <input type="hidden" name="payment_id" value="{{ row.id }}">
+                        <button name="action" value="receipt"
+                                {% if pending|length > 1 %}aria-describedby="sent-{{ row.id }}"{% endif %}
+                                aria-label="Review receipt of {{ dollars(row.amount_cents) }} from {{ name(row.payer_id) }}">Review receipt</button>
+                      </form>
+                    {% else %}
+                      <small>Waiting for {{ name(row.recipient_id) }} to confirm.</small>
+                    {% endif %}
+                  </div>
+                {% endfor %}
+                {% if balance %}
+                  <div class="pair available" id="available">
+                    <span>Available to record</span><strong>{{ dollars(available) }}</strong>
+                  </div>
+                {% elif not pending %}
+                  <p>You’re all settled in this group.</p>
+                {% endif %}
+                {% if choices %}
+                  {% set separate = balance > 0 and pending %}
+                  {% if separate %}
+                    <details {% if error or amount %}open{% endif %}>
+                      <summary>Record a separate payment</summary>
+                  {% endif %}
+                  <form method="post">
+                    {{ csrf_field() }}
+                    <input type="hidden" name="action" value="review">
+                    {% if error %}<p role="alert" id="problem" tabindex="-1" autofocus>{{ error }}</p>{% endif %}
+                    <fieldset {% if error and member not in choices %}aria-describedby="problem"{% endif %}>
+                      <legend>{{ 'Who did you pay?' if balance < 0 else 'Who paid you?' }}</legend>
+                      {% for uid, limit in choices.items() %}
+                        <label class="member">
+                          <input type="radio" name="member" value="{{ uid }}" required
+                                 {% if member == uid or choices|length == 1 %}checked{% endif %}>
+                          <span>{{ name(uid) }}</span>
+                          {% if choices|length > 1 %}<small>Up to {{ dollars(limit) }}</small>{% endif %}
+                        </label>
+                      {% endfor %}
+                    </fieldset>
+                    <label for="amount">Amount (USD)</label>
+                    <div class="money">
+                      <span aria-hidden="true">$</span>
+                      <input id="amount" name="amount" inputmode="decimal" placeholder="0.00"
+                             value="{{ amount }}" required maxlength="20" enterkeyhint="done"
+                             aria-describedby="available{% if error and member in choices %} problem{% endif %}"
+                             {% if error and member in choices %}aria-invalid="true"{% endif %}>
+                    </div>
+                    <button class="review">Review payment</button>
+                  </form>
+                  {% if separate %}</details>{% endif %}
+                {% elif balance %}
+                  <p>No more payments are available to record right now.</p>
+                {% endif %}
+              {% endif %}
+              {% if balance or pending %}
+                <p class="note">Pay outside the app with Venmo, Zelle, other payment apps, or cash. RunItBack only records payments.</p>
+              {% endif %}
+            </section>
+            <div class="stack">
+              <section aria-labelledby="balances">
+                <h2 id="balances">Group balances</h2>
+                <ul>
+                  {% for uid in [actor] + (net|reject('equalto', actor)|list) %}
+                    {% set value = net[uid] %}
+                    {% set person = group.names.get(uid, 'Former member') %}
+                    <li class="bill">
+                      <span class="avatar" aria-hidden="true">{{ person[:1]|upper }}</span>
+                      <strong>{{ person }}{% if uid == actor %} (you){% endif %}</strong>
+                      <div>
+                        <strong>{{ dollars(value) }}</strong>
+                        <small>{{ direction if uid == actor else 'Owes' if value < 0 else 'Is owed' if value > 0 else 'Settled' }}</small>
+                      </div>
+                    </li>
+                  {% endfor %}
+                </ul>
+                <small class="explanation">Pending payments don’t change balances until the recipient confirms.</small>
+              </section>
+              <section aria-labelledby="history">
+                <h2 id="history">Repayment history</h2>
+                {% if history %}
+                  <ul>
+                    {% for row in history %}
+                      <li class="bill">
+                        <div>
+                          <strong>{{ name(row.payer_id) }} to {{ name(row.recipient_id) }}</strong>
+                          <small>{{ timestamp(row) }}</small>
+                        </div>
+                        <div>
+                          <strong>{{ dollars(row.amount_cents) }}</strong>
+                          <small class="badge {{ row.status }}">{{ row.status|capitalize }}</small>
+                        </div>
+                      </li>
+                    {% endfor %}
+                  </ul>
+                {% else %}
+                  <p>No repayments yet.</p>
+                {% endif %}
+              </section>
+            </div>
+          </div>
+        {% endif %}
+      {% endif %}
+    </main>
+  </body>
+</html>

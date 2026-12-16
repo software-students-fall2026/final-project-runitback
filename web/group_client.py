@@ -74,6 +74,11 @@ def remove_member(token, group_id, user_id):
     _request("DELETE", f"/{group_id}/members/{user_id}", token, 204)
 
 
+def delete_group(token, group_id):
+    """Delete a settled group and its history as the owner."""
+    _request("DELETE", f"/{group_id}", token, 204)
+
+
 def join_group(token, code):
     """Join the group that issued this invite code."""
     return _request("POST", "/join", token, 200, {"invite_code": code})

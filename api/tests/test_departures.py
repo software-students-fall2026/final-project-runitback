@@ -1,4 +1,4 @@
-"""Exercise departure rules on controlled records and transaction failures."""
+"""Exercise departure and deletion rules on controlled records and transaction failures."""
 
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
@@ -170,3 +170,69 @@ def test_uncertain_outcomes(database):
     database.expenses.find.return_value = [{"group_id": GROUP}]
     assert remove(database, OWNER, BEA) == (503, "service_unavailable")
     assert database.groups.update_one.call_count == 1
+
+
+def delete(database, actor, group=GROUP):
+    """Ask the real app to delete the group as a chosen signed-in user."""
+    with patch("api.app.MongoClient"), patch(
+        "api.app.require_session", lambda: actor
+    ), patch("api.departures.sleep"):
+        app = create_app()
+        app.extensions["mongo"] = database
+        reply = app.test_client().delete(f"/api/groups/{group}")
+    return reply.status_code, (reply.get_json(silent=True) or {}).get("error")
+
+
+def assert_kept(database):
+    """Nothing at all was deleted."""
+    for name in ("groups", "expenses", "repayments"):
+        getattr(database, name).delete_one.assert_not_called()
+        getattr(database, name).delete_many.assert_not_called()
+
+
+def test_owner_deletes_settled_group(database):
+    """The group's bills and payments go with it in the same transaction."""
+    database.expenses.find.return_value = [bill(OWNER, OWNER, BEA)]
+    database.repayments.find.return_value = [payment(BEA, OWNER, "confirmed")]
+    assert delete(database, OWNER) == (204, None)
+    session = database.client.start_session.return_value.__enter__.return_value
+    for name in ("expenses", "repayments"):
+        getattr(database, name).delete_many.assert_called_once_with(
+            {"group_id": GROUP}, session=session
+        )
+    database.groups.delete_one.assert_called_once_with({"_id": GROUP}, session=session)
+
+
+@pytest.mark.parametrize(
+    "actor,group,expected",
+    [
+        (BEA, GROUP, (403, "forbidden")),
+        (OUTSIDER, GROUP, (403, "forbidden")),
+        (OWNER, "invalid", (404, "not_found")),
+    ],
+)
+def test_only_owner_deletes(database, actor, group, expected):
+    """Members and outsiders cannot delete a group."""
+    assert delete(database, actor, group) == expected
+    assert_kept(database)
+
+
+def test_delete_needs_everyone_settled(database):
+    """Debts between other members count too, unlike when one person leaves."""
+    database.expenses.find.return_value = [bill(BEA, BEA, CAM)]
+    assert delete(database, OWNER) == (409, "unsettled_balance")
+    database.repayments.find.return_value = [payment(CAM, BEA, "pending")]
+    assert delete(database, OWNER) == (409, "pending_repayment")
+    assert_kept(database)
+
+
+def test_delete_conflict_rechecks_balances(database):
+    """A bill saved during the first attempt stops the second."""
+
+    def lose_race(*_args, **_kwargs):
+        database.expenses.find.return_value = [bill(OWNER, OWNER, BEA)]
+        raise OperationFailure("conflict", 112)
+
+    database.groups.delete_one.side_effect = lose_race
+    assert delete(database, OWNER) == (409, "unsettled_balance")
+    assert database.groups.delete_one.call_count == 1

@@ -1,4 +1,4 @@
-"""Remove a member, or let one leave, once they have settled up."""
+"""Remove members or delete a group, once the people affected have settled up."""
 
 from time import sleep
 
@@ -14,7 +14,7 @@ WRITE_CONFLICT, DUPLICATE_KEY = 112, 11000
 
 
 class Refused(Exception):
-    """A departure that the group's rules or a competing change rejected."""
+    """A change that the group's rules or a competing write rejected."""
 
     def __init__(self, code, status):
         super().__init__(code)
@@ -47,6 +47,24 @@ def _depart(database, session, group_id, actor, target):
     database.groups.update_one({"_id": group_id}, changes, session=session)
 
 
+def _delete(database, session, group_id, actor):
+    """Erase a settled group with its history, or raise to keep all of it."""
+    group = database.groups.find_one(
+        {"_id": group_id, "member_ids": actor}, session=session
+    )
+    if group is None or group["owner_id"] != actor:
+        raise Refused("forbidden", 403)
+    ledger = MongoRepaymentStore(database).read_in_session(str(group_id), session)
+    if any(row["status"] == "pending" for row in ledger.repayments.values()):
+        raise Refused("pending_repayment", 409)
+    if any(row["balance_cents"] for row in ledger.balances()):
+        raise Refused("unsettled_balance", 409)
+    # Saving a bill or payment updates the group, so it conflicts with this.
+    database.groups.delete_one({"_id": group_id}, session=session)
+    for history in (database.expenses, database.repayments):
+        history.delete_many({"group_id": group_id}, session=session)
+
+
 def _may_retry(error):
     """Retry only when MongoDB definitely rolled the attempt back."""
     if error.has_error_label("UnknownTransactionCommitResult"):
@@ -56,13 +74,13 @@ def _may_retry(error):
     ) in (WRITE_CONFLICT, DUPLICATE_KEY)
 
 
-def depart(database, group_id, actor, target):
+def _run(change, database, *details):
     """Recheck every rule on each attempt, because the group may have changed."""
     for delay in (0, 0.01, 0.03, 0.09, 0.18):
         sleep(delay)
         try:
             with _transaction(database) as session:
-                _depart(database, session, group_id, actor, target)
+                change(database, session, *details)
             return
         except PyMongoError as error:
             if not _may_retry(error):
@@ -89,7 +107,15 @@ def create_departure_blueprint(require_session):
         if not (ObjectId.is_valid(group_id) and ObjectId.is_valid(user_id)):
             return {"error": "not_found"}, 404
         database = current_app.extensions["mongo"]
-        depart(database, ObjectId(group_id), actor, ObjectId(user_id))
+        _run(_depart, database, ObjectId(group_id), actor, ObjectId(user_id))
+        return "", 204
+
+    @routes.delete("/<group_id>")
+    def delete(group_id):
+        actor = require_session()
+        if not ObjectId.is_valid(group_id):
+            return {"error": "not_found"}, 404
+        _run(_delete, current_app.extensions["mongo"], ObjectId(group_id), actor)
         return "", 204
 
     return routes

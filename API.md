@@ -102,7 +102,7 @@ Each feature still checks membership, ownership and permissions.
 | Yash | POST `/groups` | Create with `name` |
 | Yash | PATCH `/groups/{id}` | Any member renames with `name` |
 | Yash | DELETE `/groups/{id}/members/{user_id}` | Owner removes a member, or a member leaves with their own ID. 204 |
-| Yash | DELETE `/groups/{id}` | Pending. Delete as owner |
+| Yash | DELETE `/groups/{id}` | Owner deletes the group, its expenses and its repayments. 204 |
 | Yash | POST `/groups/join` | `invite_code` returns the joined group |
 | Brian | POST / GET `/groups/{id}/expenses` | Create from the example request or list saved expenses |
 | Brian | PATCH / DELETE `/expenses/{id}` | Current member and creator only. Respect read-only history. Recalculate allocations when amount or split changes. |
@@ -338,7 +338,9 @@ For group removal or departure, load the group using
 same transaction as the membership change. Require zero net and no pending
 payments in either direction. Advance `ledger_version` when changing membership.
 `api/departures.py` does this for both. Joining advances the version too.
-Renaming does not, because it changes no debts. Deletion is still pending.
+Renaming does not, because it changes no debts. Deletion
+requires every balance to be zero and no pending payments. It returns the same
+409 and 403 codes, and later requests for the group return 403 or 404.
 
 Departures return 409 `unsettled_balance`, `pending_repayment`,
 `owner_cannot_leave` or `group_conflict`, 403 `forbidden` and 404 `not_member`.

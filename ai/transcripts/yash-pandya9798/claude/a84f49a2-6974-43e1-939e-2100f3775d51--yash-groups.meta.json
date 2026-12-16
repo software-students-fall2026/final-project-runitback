@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "first_saved": "2026-12-16T12:39:47+00:00",
+  "branches": [
+    "yash/groups"
+  ],
+  "tool": "claude",
+  "session_id": "a84f49a2-6974-43e1-939e-2100f3775d51",
+  "git_user_name": "yash-pandya9798",
+  "git_user_email": "yash.pandya9798@gmail.com",
+  "repository_url": "https://github.com/software-students-fall2026/final-project-runitback",
+  "last_saved": "2026-12-16T13:27:25+00:00",
+  "last_event": "Stop",
+  "source_file": "a84f49a2-6974-43e1-939e-2100f3775d51.jsonl",
+  "source_sha256": "e75b3c6428103c5ce011c78246b4d4dfe6813f666e440a5dc6d4a2da55c54a04",
+  "copy": {
+    "records": 882,
+    "skipped": 218,
+    "shortened": 48,
+    "redacted": 7,
+    "unreadable": 0,
+    "limits": [
+      4000,
+      1500
+    ]
+  },
+  "saves": 17
+}

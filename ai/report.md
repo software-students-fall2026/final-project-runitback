@@ -80,4 +80,33 @@ Another thing I noticed is something I mentioned earlier in this reflection, whi
 In the end, I think using AI changed my software engineering skills to soft skills over hard skills. What does this mean, though? This means I think communication and articulating thoughts in a very clear and non-ambiguous way are going to be what separates a good engineer from a bad engineer in this agentic era. I think anyone is able to vibe code something up now, but when you introduce multiple agents and teammates, it really becomes a question of who can manage and coordinate these multiple perspectives and potential liabilities (haha) in the best and most optimal way. I used to think that in the agentic era, it was about who had the most domain knowledge and hard-to-build skills, but now the agents can just learn it online or just figure it out themselves, like NP = P. However, what they can never learn is how to communicate correctly with people from different backgrounds and perspectives and understand the words and framing they need to come from so people completely unique from each other can all come to the same conclusion and the same beautiful creation.
 ### Yash
 
+I mostly let the agent handle implementation and testing once I had a
+clear idea of what needed to be built. I planned to read through each
+major change before it was pushed, although I only reviewed the shared
+header afterward. I made the decisions about which private details to
+mask in the transcripts and took on Mihir’s login work so I could keep
+my own work moving.
+
+One thing that stood out was how much passing tests could hide. I found
+the mismatched logos by clicking through the app after every test had
+passed. Brian also found two bugs after 911 tests had passed, including
+one that could have joined someone to the wrong group. That made me much
+less comfortable treating a passing test suite as proof that a feature
+was working correctly.
+
+Deadline day was difficult because my progress depended on four other
+people’s branches being ready and working together. Even if everyone’s
+individual changes worked, integrating them could still introduce
+problems. Next time, I’d merge and test together earlier, review shared
+components before they’re pushed, and click through the main user flows
+myself. I also suggested ownership transfer and a settle-up prompt but
+left both for later. I’d make those scope decisions earlier so we had
+more time to prioritize them.
+
 ### Linh
+
+I was responsible for developing the Insights feature, including spending calculations, API endpoints, the dashboard, filtering options, and associated tests.
+
+When supervising AI agents, I read through their work to prevent redundancy and identify mistakes. The agents occasionally made errors that required me to intervene. One of my biggest frustrations was their tendency to overcomplicate relatively simple tasks, creating unnecessary work and requiring additional supervision.
+
+This experience taught me not to overestimate AI's capabilities or assume that its decisions are always correct. In future projects, I plan to break tasks into smaller, more manageable chunks with clearly defined requirements. I believe this would make supervising agents easier and prevent unnecessary complications.

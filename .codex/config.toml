@@ -1,0 +1,16 @@
+default_permissions = "runitback"
+
+[permissions.runitback]
+extends = ":workspace"
+
+[permissions.runitback.filesystem.":workspace_roots"]
+"**/.env*" = "deny"
+"**/*.env" = "deny"
+"**/*.pem" = "deny"
+"**/*.key" = "deny"
+"**/credentials*.json" = "deny"
+"**/secrets.*" = "deny"
+
+[memories]
+use_memories = false
+generate_memories = false

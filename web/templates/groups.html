@@ -1,0 +1,56 @@
+{% extends "group_base.html" %}
+{% block title %}Your groups{% endblock %}
+{% block content %}
+  <h1>Your groups</h1>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <div class="forms">
+    <form method="post" action="{{ url_for('group_pages.groups') }}">
+      <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
+      <label for="name">New group</label>
+      <div class="row">
+        <input id="name" name="name" value="{{ name }}" maxlength="60" placeholder="Weekend trip" required>
+        <button type="submit">Create</button>
+      </div>
+    </form>
+    <form method="get" action="{{ url_for('group_pages.invite') }}">
+      <label for="code">Have an invite code?</label>
+      <div class="row">
+        <input id="code" name="code" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+        <button type="submit" class="secondary">Continue</button>
+      </div>
+    </form>
+  </div>
+  {% for group in groups %}
+    <article>
+      <h2>{{ group.name }}</h2>
+      {% include "group_nav.html" %}
+      <ul class="members" aria-label="Members">
+        {% for member in group.members %}
+          <li>{{ member.username }}{% if member.id == group.owner_id %} <small>owner</small>{% elif session.user_id == group.owner_id %} <a href="{{ url_for('group_pages.remove', group_id=group.id, user_id=member.id) }}" aria-label="Remove {{ member.username }}">Remove</a>{% endif %}</li>
+        {% endfor %}
+      </ul>
+      <dl>
+        <dt>Invite code</dt><dd><code>{{ group.invite_code }}</code></dd>
+        <dt>Invite link</dt><dd><code>{{ url_for('group_pages.invite', code=group.invite_code, _external=True) }}</code></dd>
+      </dl>
+      <details>
+        <summary>Rename</summary>
+        <form method="post" action="{{ url_for('group_pages.rename', group_id=group.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
+          <label for="name-{{ group.id }}">Group name</label>
+          <div class="row">
+            <input id="name-{{ group.id }}" name="name" value="{{ group.name }}" maxlength="60" required>
+            <button type="submit" class="secondary">Save</button>
+          </div>
+        </form>
+      </details>
+      {% if session.user_id == group.owner_id %}
+        <p class="leave"><a href="{{ url_for('group_pages.delete', group_id=group.id) }}">Delete group</a></p>
+      {% else %}
+        <p class="leave"><a href="{{ url_for('group_pages.remove', group_id=group.id, user_id=session.user_id) }}">Leave group</a></p>
+      {% endif %}
+    </article>
+  {% else %}
+    {% if not error %}<p class="empty">You’re not in any groups yet. Create one or enter an invite code.</p>{% endif %}
+  {% endfor %}
+{% endblock %}

@@ -7,9 +7,11 @@ RunItBack helps groups split shared bills, see who owes whom and record
 repayments. The Flask web app calls the Flask API over HTTP. Only the API
 connects to MongoDB.
 
-[Team report](ai/report.md) · [API contract](API.md) · [Dinner example](tests/dinner.json)
+[Quick start](#start-all-three-services) · [Team report](ai/report.md) · [API contract](API.md) · [Dinner example](tests/dinner.json)
 
-Built by [Brian Dai](https://github.com/BrianDai22),
+**Docker Hub** · [API image](https://hub.docker.com/r/yash9798/runitback-api) · [Web image](https://hub.docker.com/r/yash9798/runitback-web)
+
+**Team** · [Brian Dai](https://github.com/BrianDai22),
 [Mihir Ganesan](https://github.com/mihirgan06),
 [Theo Goldstine](https://github.com/theoegoldstine),
 [Yash Pandya](https://github.com/yash-pandya9798) and
@@ -42,7 +44,6 @@ Sign in and open **Your groups**.
 The owner cannot leave a group.
 
 ## Insights endpoint
-
 
 The `GET /api/groups/{id}/insights` endpoint requires a Bearer session token and verifies group membership before returning spending data.
 
@@ -173,13 +174,13 @@ API and MongoDB work together. Releases run one at a time because both services
 share one app. Each release deploys every image published for its commit and
 fails unless both services still have the expected tags at the end.
 
-| Repository setting | Type | Value |
-| --- | --- | --- |
-| `DOCKERHUB_USERNAME` | Secret | Docker Hub account that owns both images |
-| `DOCKERHUB_TOKEN` | Secret | Access token with read and write permission |
-| `DIGITALOCEAN_ACCESS_TOKEN` | Secret | Token with `app:read` and `app:update` |
-| `DO_APP_ID` | Variable | ID from the app's DigitalOcean address |
-| `DEPLOY_ENABLED` | Variable | `true` to deploy. Anything else only publishes |
+| Repository setting          | Type     | Value                                          |
+| --------------------------- | -------- | ---------------------------------------------- |
+| `DOCKERHUB_USERNAME`        | Secret   | Docker Hub account that owns both images       |
+| `DOCKERHUB_TOKEN`           | Secret   | Access token with read and write permission    |
+| `DIGITALOCEAN_ACCESS_TOKEN` | Secret   | Token with `app:read` and `app:update`         |
+| `DO_APP_ID`                 | Variable | ID from the app's DigitalOcean address         |
+| `DEPLOY_ENABLED`            | Variable | `true` to deploy. Anything else only publishes |
 
 ### Create the app once
 

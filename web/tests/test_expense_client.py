@@ -6,7 +6,13 @@ import pytest
 import requests
 
 from web.app import create_app
-from web.expense_client import ExpenseError, create_expense, edit_expense, list_expenses
+from web.expense_client import (
+    ExpenseError,
+    create_expense,
+    edit_expense,
+    list_expenses,
+    undo_expense,
+)
 
 GROUP = "a" * 24
 KEY = "b" * 32
@@ -43,9 +49,9 @@ def test_read(send):
 def test_write(send):
     """Carry the submission key and the JSON body separately."""
     send.return_value.status_code = 201
-    send.return_value.json.return_value = {"id": "saved"}
+    send.return_value.json.return_value = {"id": "saved", "version": 1}
     data = {"amount_cents": 31}
-    assert create_expense(GROUP, "dummy", data, KEY) == {"id": "saved"}
+    assert create_expense(GROUP, "dummy", data, KEY) == {"id": "saved", "version": 1}
     assert send.call_args.args[0] == "POST"
     assert send.call_args.kwargs["json"] == data
     assert send.call_args.kwargs["headers"] == {
@@ -94,3 +100,28 @@ def test_versioned_patch(send):
     assert send.call_args.args == ("PATCH", f"http://api:8080/api/expenses/{GROUP}")
     assert send.call_args.kwargs["json"] == {"amount_cents": 123, "expected_version": 2}
     assert "Idempotency-Key" not in send.call_args.kwargs["headers"]
+
+
+def test_undo_request(send):
+    """Successful deletion has no JSON body. Never replay a timeout."""
+    send.return_value.status_code = 204
+    undo_expense(GROUP, "dummy", 1)
+    send.return_value.json.assert_not_called()
+    assert send.call_args.args == ("DELETE", f"http://api:8080/api/expenses/{GROUP}")
+    assert send.call_args.kwargs["json"] == {"expected_version": 1}
+    send.side_effect = requests.Timeout
+    with pytest.raises(ExpenseError, match="expense_reload_required"):
+        undo_expense(GROUP, "dummy", 1)
+    assert send.call_count == 2
+
+
+@pytest.mark.parametrize(
+    "bad", [{"id": "saved"}, {"id": "saved", "version": True}, {"version": 1}]
+)
+def test_incomplete_confirmation(send, bad):
+    """A malformed receipt must not enable Undo or cause a second creation."""
+    send.return_value.status_code = 201
+    send.return_value.json.return_value = bad
+    with pytest.raises(ExpenseError, match="expense_reload_required"):
+        create_expense(GROUP, "dummy", {}, KEY)
+    send.assert_called_once()

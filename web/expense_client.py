@@ -14,6 +14,18 @@ class ExpenseError(Exception):
         self.status = status
 
 
+def _saved_bill(body):
+    """Undo needs the server-issued ID and a positive revision."""
+    if (
+        not isinstance(body, dict)
+        or not isinstance(body.get("id"), str)
+        or not body["id"]
+    ):
+        return False
+    version = body.get("version")
+    return isinstance(version, int) and not isinstance(version, bool) and version > 0
+
+
 def _request(method, resource_id, token, data=None, key=None):
     if not re.fullmatch("[a-f0-9]{24}", resource_id):
         raise ExpenseError(404, "invalid_id")
@@ -37,14 +49,18 @@ def _request(method, resource_id, token, data=None, key=None):
             allow_redirects=False,
         )
         status = response.status_code
+        if method == "DELETE" and status == 204:
+            return None
         body = response.json()
     except requests.RequestException:
         body = None
     if isinstance(body, dict) and status in (400, 401, 403, 404, 409):
         raise ExpenseError(status, body.get("error", "invalid_response"))
+    if method == "DELETE":
+        raise ExpenseError(503, "expense_reload_required")
     if method != "GET":
         expected = 201 if method == "POST" else 200
-        if isinstance(body, dict) and status == expected and body.get("id"):
+        if status == expected and _saved_bill(body):
             return body
         raise ExpenseError(503, "expense_reload_required")
     if isinstance(body, list) and status == 200:
@@ -65,3 +81,8 @@ def create_expense(group_id, token, data, key):
 def edit_expense(expense_id, token, data, version):
     """Send the version from the displayed bill, never a refreshed version."""
     return _request("PATCH", expense_id, token, {**data, "expected_version": version})
+
+
+def undo_expense(expense_id, token, version):
+    """Undo only the newly created version. Do not retry an uncertain delete."""
+    _request("DELETE", expense_id, token, {"expected_version": version})

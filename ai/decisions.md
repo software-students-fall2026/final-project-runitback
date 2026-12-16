@@ -432,3 +432,11 @@ and version to the signed form. A stale submission keeps the draft visible
 but locks saving until reload. Automatically applying it to a newer version
 would defeat the API's conflict check. Only a current creator with active
 parties sees an edit link. The API independently checks those permissions.
+
+## December 16, 2026 — Brian's Undo interface
+
+Offer Undo once on the history page after a confirmed creation. Bind it
+to the group, session, expense ID and creation version. An edit does not
+create another Undo action. A stale Undo cannot delete an edited bill.
+Send a single DELETE and read history again. No browser balance adjustments
+or compensating expenses are needed.

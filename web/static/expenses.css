@@ -72,3 +72,5 @@ details[open] > .bill::after { transform: rotate(225deg); }
 .breakdown dd { margin: 0; font-weight: 600; }
 .edit, .cancel { display: inline-block; font-weight: 600; padding: 10px 0; }
 .cancel { display: block; text-align: center; }
+.receipt { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #e1ebdd; padding: 8px 16px; border-radius: 12px; margin-bottom: 16px; overflow-wrap: anywhere; }
+.receipt button { width: auto; flex: none; }

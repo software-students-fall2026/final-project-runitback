@@ -13,9 +13,16 @@ from flask import (
     request,
     url_for,
     abort,
+    session,
 )
 
-from web.expense_client import ExpenseError, create_expense, edit_expense, list_expenses
+from web.expense_client import (
+    ExpenseError,
+    create_expense,
+    edit_expense,
+    list_expenses,
+    undo_expense,
+)
 from web.expense_form import expense_input, edit_input
 
 
@@ -82,8 +89,33 @@ def _save(group, key, expense_id):
     _verify(group, key, action)
     data = expense_input(request.form, group)
     if expense_id:
-        return edit_expense(expense_id, group["session_id"], data, int(key))
-    return create_expense(group["id"], group["session_id"], data, key)
+        edit_expense(expense_id, group["session_id"], data, int(key))
+        return
+    saved = create_expense(group["id"], group["session_id"], data, key)
+    version = str(saved["version"])
+    session["expense_undo"] = {
+        "id": saved["id"],
+        "version": version,
+        "signature": _signature(group, version, "undo:" + saved["id"]),
+    }
+
+
+def _receipt(group, expenses):
+    """Show Undo on the redirect only, using the original creation version."""
+    receipt = session.pop("expense_undo", None)
+    if receipt:
+        for bill in expenses:
+            if (
+                bill["id"] == receipt["id"]
+                and str(bill["version"]) == receipt["version"]
+                and _can_edit(group, bill)
+            ):
+                return {
+                    **receipt,
+                    "description": bill["description"],
+                    "amount": bill["amount_cents"],
+                }
+    return None
 
 
 def _page(group, expense_id, key, message=None, status=200):
@@ -117,6 +149,11 @@ def _page(group, expense_id, key, message=None, status=200):
             editing=expense_id,
             fields=values,
             can_edit=_can_edit,
+            receipt=(
+                _receipt(group, expenses)
+                if request.method == "GET" and not expense_id and expenses is not None
+                else None
+            ),
         ),
         status,
     )
@@ -142,6 +179,22 @@ def create_expense_pages(require_group):
             return _page(group, expense_id, key, str(error), 400)
         except ExpenseError as error:
             return _page(group, expense_id, key, _write_message(error), error.status)
+        return redirect(url_for(".history", group_id=group_id), code=303)
+
+    @pages.post("/groups/<group_id>/expenses/<expense_id>/undo")
+    def undo(group_id, expense_id):
+        group = require_group(group_id)
+        version = request.form.get("expected_version", "")
+        try:
+            _verify(group, version, "undo:" + expense_id)
+            undo_expense(expense_id, group["session_id"], int(version))
+        except ExpenseError as error:
+            message = _write_message(error)
+            if str(error) == "expense_conflict":
+                message = (
+                    "This expense changed after it was added. Undo did not remove it."
+                )
+            return _page(group, None, "", message, error.status)
         return redirect(url_for(".history", group_id=group_id), code=303)
 
     return pages

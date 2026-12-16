@@ -21,6 +21,7 @@ def entry_fixture():
     with patch("web.expense_pages.list_expenses", return_value=[]), patch(
         "web.expense_pages.create_expense"
     ) as write:
+        write.return_value = {"id": "a" * 24, "version": 1}
         client = app.test_client()
         html = client.get(URL).text
         form = dict(re.findall(r'name="(key|signature)" value="([^"]+)"', html))

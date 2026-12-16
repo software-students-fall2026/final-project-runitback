@@ -18,6 +18,14 @@
         <h1>{{ group.name }}</h1>
         <span>{{ group.member_ids|length }} {{ 'member' if group.member_ids|length == 1 else 'members' }}</span>
       </div>
+      {% if receipt %}
+        <form class="receipt" method="post" action="{{ url_for('.undo',group_id=group.id,expense_id=receipt.id) }}">
+          <span role="status">{{ receipt.description }} added · {{ receipt.amount|dollars }}</span>
+          <input type="hidden" name="expected_version" value="{{ receipt.version }}">
+          <input type="hidden" name="signature" value="{{ receipt.signature }}">
+          <button type="submit">Undo</button>
+        </form>
+      {% endif %}
       <div class="layout">
         {% include "expense_entry.html" %}
         <section aria-labelledby="history">

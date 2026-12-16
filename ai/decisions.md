@@ -719,3 +719,32 @@ independent tests. The page checks the group and signed-in identity before
 calling the API and leaves session validation and CSRF protection with the
 host. Only tests register the blueprint. Keeping the preview separate lets
 an API failure surface without showing sample payments.
+
+## December 16, 2026 — Theo's API CI checks
+
+Theo approved a read-only API workflow on pushes and pull requests to main.
+Combined coverage could hide gaps in API tests, so only API unit tests count
+toward its 80% minimum. A separate run tests both apps and the shared
+dinner fixture together. The existing image check starts without MongoDB
+and cannot show recovery. A disposable MongoDB on an internal network lets
+the same running API lose and regain readiness without using a developer's
+database or host ports.
+Publishing and deployment are deferred for separate review.
+
+Codex verified readiness over HTTP with a temporary MongoDB 8 instance
+and the same local Gunicorn worker before, during and after the outage.
+Readiness returned 200, 503 and 200. Health stayed at 200.
+
+Theo asked for a live check before committing. On December 16, Codex
+ran the six workflow commands in a temporary Ubuntu 24.04 ARM64 VM
+with Python 3.12 and Docker 29.1.3. This kept Docker off the host and
+tested the image without publishing. The combined run passed 204 tests.
+One Insights test skipped because that module is absent on this branch.
+
+The API container ran without root privileges. Health stayed at 200 and
+readiness changed from 200 to 503 and back to 200 across a MongoDB
+restart. A deliberately incorrect health response failed the check in a
+disposable copy. Both runs cleaned up their resources. A separate test
+with a temporary volume preserved a sample record. The workflow itself
+uses temporary in-memory storage to test reconnection. The GitHub-hosted
+runner, checkout and Python setup actions still need verification.

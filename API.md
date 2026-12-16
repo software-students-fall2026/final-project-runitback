@@ -20,9 +20,10 @@ Each Flask app owns one client. Only the API accesses MongoDB.
 ## Shared rules for feature routes
 
 - All paths below start with `/api`. Use JSON and integer USD cents.
-  Store references as MongoDB ObjectIds. Return 24-character hexadecimal
-  strings and map MongoDB `_id` to JSON `id`. Use UTC timestamps ending in
-  `Z` and `YYYY-MM-DD` for expense dates.
+  Store document IDs and references as BSON ObjectIds. Convert incoming IDs
+  before querying, including group filters for expenses, balances and insights.
+  Return IDs as lowercase 24-character hexadecimal strings and map MongoDB
+  `_id` to JSON `id`. Use UTC timestamps ending in `Z` and `YYYY-MM-DD` for expense dates.
 - For protected routes the web adapter sends the session token in
   `Authorization: Bearer <session_id>`. The API verifies it and derives the
   acting user before checking membership and permissions. A payer can differ
@@ -60,6 +61,19 @@ or confirmation.
 | POST `/auth/login` | Same fields | 200 with `user_id`, `session_id` | 401 invalid credentials |
 | GET `/auth/session` | Bearer token | 200 with `user_id` | 401 invalid, expired or revoked |
 | POST `/auth/logout` | Bearer token | 204 after revocation, including retries | 503 if revocation cannot be confirmed |
+
+### Using the account API
+
+POST `{"username":"Test_1","password":"dummy password"}` as JSON to
+`/api/auth/register` or `/api/auth/login`. Keep the returned `session_id`
+private. Send it as `Authorization: Bearer <session_id>` on
+`GET /api/auth/session` and `POST /api/auth/logout`. Each login issues a
+separate token. Logout revokes only the supplied token.
+
+Sessions expire after 24 hours. MongoDB stores the SHA-256 digest as the
+session key and removes expired records via a TTL index. The API checks
+expiry on every lookup. If session creation fails after registration,
+try logging in when service resumes.
 
 Proposed mapping to PR #2's `AccountService`: `register` and `authenticate`
 return the user ID or `None` for a duplicate or bad credentials respectively.
@@ -99,6 +113,15 @@ amounts only. The example shows the balance after one confirmed payment.
 
 Run `python -m pytest tests/test_contracts.py` from the root. These tests
 check example consistency. Each feature owner still needs endpoint tests.
+
+### Proposed Insights additions — pending team review
+
+
+The additive implementation currently returns `group_spending_cents`,
+`personal_share_cents`, `amount_paid_cents`, `largest_expense`,
+`spending_over_time`, and `paid_by_member` alongside the two published fields.
+Month filters use daily spending buckets; Year and All time use monthly buckets.
+These fields require team review before they become a settled shared contract.
 
 ## Expense split inputs
 
@@ -163,8 +186,21 @@ New expenses start at `version: 1`. The server sets the group, creator,
 creation time and version. The input excludes these fields. Stored payer,
 participant and allocation references are ObjectIds.
 
-An expense write makes one application-level call. If the database raises
-an error or does not acknowledge the write, the API maps the error to
+The web form sends an optional `Idempotency-Key` header on POST with 32
+lowercase hexadecimal characters. Reuse the key for the same submission.
+Generate a new key for each intentional purchase. Malformed keys return
+400 `invalid_submission_key`. The API keeps `submission_key` internal.
+A partial unique index on `(group_id, creator_id, submission_key)` applies
+only to documents with a key. Unkeyed clients have no replay protection.
+
+A keyed POST checks that the index exists before inserting. Index setup
+failure returns 503 without inserting. Reusing a stored key returns 409
+`submission_key_reused`, even for different valid data. Reload history.
+Edits and Undo retain the key. Replaying a deleted purchase also returns
+409. A new intentional purchase needs a new key.
+
+Each expense mutation makes one insert, update or delete attempt. If that
+write is unacknowledged or otherwise uncertain, the API returns
 503 `expense_reload_required`. Reload the group expenses before taking
 further action. Never replay the request automatically. The shared driver
 configuration is unchanged.
@@ -182,9 +218,38 @@ invalid versions return 400 `invalid_version`. A different creator receives
 update saves the edited fields, allocations, update time and next version.
 Switching to a different custom split requires its new values.
 
-Deletion also requires `expected_version` and the creator. A stale delete
-returns the same 409 as a stale edit. These operations are internal. No
-expense routes are enabled until authentication and membership checks exist.
+### Undo and active expense queries
+
+Undo uses the existing DELETE endpoint with the creator's session and the
+`expected_version` returned when the bill was added. Never fetch a newer
+version to override a stale Undo. Success returns 204. A stale version or
+lost conditional match returns 409. A subsequent DELETE or PATCH of an
+already deleted bill returns 404. Reload after an uncertain write.
+
+One conditional replacement keeps only `_id`, `group_id`, `creator_id`,
+`submission_key` and `deleted: true`. The unique index keeps blocking late
+submissions. No amount, date, participants, allocations or version remain.
+Unkeyed bills have no key to reserve and are removed outright.
+
+**Theo and Linh** must filter before reading any expense fields, counting
+documents or summing amounts. After checking group access, start from
+`api.expense_store.active_expense_query(group_id)` or its MongoDB equivalent.
+
+```python
+{"group_id": ObjectId(group_id), "deleted": {"$ne": True}}
+```
+
+- Theo, use active expenses for balances, simplified debts and departure
+  checks. Keep confirmed repayments unchanged. Never add a reversal payment.
+- Linh, apply this filter to all-time insights as well as month and year.
+  Add date bounds to the same query. Both the total and count must exclude
+  deleted records. A group with only deleted records has zero spending and
+  zero expenses.
+- Existing active bills have no `deleted` field. Matching only `false`
+  would incorrectly exclude them. Keep former members' active bills.
+
+Do not enable Undo in production until every reader applies this filter.
+The expense routes remain disabled pending shared authentication.
 
 Run `sh tests/check_compose.sh` for the expense lifecycle in a disposable
 MongoDB stack, including a simulated timeout after a successful database write.

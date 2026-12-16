@@ -401,6 +401,28 @@ Changes after the final check take effect on the next request. Read failures
 return 503 without falling back to unprotected data. Expense writes keep
 their existing transaction checks.
 
+## December 16, 2026 — Brian's web release integration
+
+Brian approved preserving the original commits from #2, #4, #5 and #7.
+The integrated Flask apps already contain the shared session validator,
+the HEAD fix and group navigation. Importing the older app factories and
+Dockerfiles could remove those routes and omit nested modules. The local
+merges retain the published histories and original evidence while keeping
+main's application files. Use Create a merge commit for the integration PR
+so the original commit IDs and authors remain reachable.
+
+Mihir's standalone web smoke test could only report unavailable readiness
+without the API. Brian chose the actual Compose stack with isolated data,
+no host ports and the image's default command. CI checks readiness before,
+during and after an API outage. Removing all local Compose images also
+removed the release tag in testing, so cleanup removes only project tags.
+
+The web workflow publishes the tested image only on an enabled main push.
+Production requires an existing web service and human-managed configuration.
+The API workflow is unchanged while the team coordinates delivery. The #5
+offline evidence checker remains independent of deployment. Neither target
+may use Git's all-zero marker as evidence of a real revision.
+
 ## December 16, 2026 — Theo's balance calculations
 
 Theo approved a calculator and tests using saved allocations and confirmed

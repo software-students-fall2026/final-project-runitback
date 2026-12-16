@@ -1,0 +1,13 @@
+:root { font-family: system-ui, sans-serif; color: #172033; background: #f5f7fb; }
+.dashboard { max-width: 68rem; margin: 2rem auto; padding: 0 1rem; }
+.filters, .metrics, .charts { display: grid; gap: 1rem; }
+.filters { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); align-items: end; }
+.filters label { display: grid; gap: .3rem; }
+.metrics { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); margin: 1.5rem 0; }
+.charts { grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); }
+article, .state { background: white; border-radius: .6rem; padding: 1rem; box-shadow: 0 1px 3px #17203320; }
+.metrics p { font-size: 1.5rem; font-weight: 700; margin-bottom: 0; }
+.bars { list-style: none; padding: 0; }
+.bars li { display: flex; justify-content: space-between; border-bottom: 1px solid #e5e7eb; padding: .55rem 0; }
+.error { color: #9b1c1c; background: #fff1f2; }
+@media (max-width: 36rem) { .dashboard { margin-top: 1rem; } }

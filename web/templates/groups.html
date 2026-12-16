@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Groups{% endblock %}
+{% block content %}
+  <h1 id="page-title">Your groups</h1>
+  {% for group in groups %}
+    <h2>{{ group.name }}</h2>
+    {% include "group_nav.html" %}
+  {% else %}
+    <p class="subtitle">You don’t belong to any groups yet.</p>
+  {% endfor %}
+  <a href="{{ url_for('auth.account') }}">Your account</a>
+{% endblock %}

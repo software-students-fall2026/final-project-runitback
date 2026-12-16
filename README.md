@@ -158,30 +158,53 @@ signup and readiness, stops the API to verify that web stays live while
 readiness returns 503, then checks recovery. It removes its containers,
 networks, disposable volume and local image tags.
 
-[Web CI/CD](.github/workflows/web-ci-cd.yml) validates pull requests to
-`main` and pushes to `main`. It requires 80% web coverage and 90% coverage
-of `web/auth.py`. A production release requires all of the following.
+## Publish and deploy
 
-1. Configure an existing DigitalOcean App Platform web service at the app
-   root on port 8080 with readiness path `/ready`. Use a tag-based Docker Hub
-   image and disable automatic redeploys. Set `API_URL` to the deployed API
-   origin and supply a stable encrypted `SECRET_KEY` shared by all workers.
-   Leave `RUNITBACK_LOCAL_HTTP` unset. The API needs a MongoDB replica set
-   for snapshots and transactions.
-2. Restrict the GitHub `production` environment to `main`. Set variables
-   `DOCKERHUB_REPOSITORY` (web namespace/image), `DO_APP_ID` and
-   `DO_SERVICE_NAME`. A maintainer enters `DOCKERHUB_USERNAME`,
-   `DOCKERHUB_TOKEN` and `DIGITALOCEAN_ACCESS_TOKEN` as environment secrets.
-3. Leave the repository variable `WEB_DEPLOY_ENABLED` unset or false until
-   a release is authorized. When true, a passing push to `main` publishes
-   the tested web image tagged with the full commit SHA. The workflow checks
-   the target service, updates its image tag, waits for the active deployment
-   and checks HTTPS readiness. A pull request cannot publish or deploy.
+[API CI](.github/workflows/api.yml) and
+[Web CI/CD](.github/workflows/web-ci-cd.yml) check every pull request to `main`
+and every push to `main`. Each requires 80% unit coverage and tests the real
+image. A pull request can never publish or deploy.
 
-Record the previous healthy image tag before release. If recovery is needed,
-a maintainer can restore that tag on the same service and verify `/ready`
-and sign-in. The [optional offline verifier](tools/web_release/README.md)
-checks sanitized evidence only. API delivery is separate from this workflow.
+After a push to `main` passes, the [release workflow](.github/workflows/release.yml)
+publishes the tested image to Docker Hub, tagged with the commit SHA and
+`latest`. If the repository variable `DEPLOY_ENABLED` is `true`, it then
+updates that service on DigitalOcean and waits until `/ready` confirms that
+web, the API and MongoDB work together.
+
+| Repository setting | Type | Value |
+| --- | --- | --- |
+| `DOCKERHUB_USERNAME` | Secret | Docker Hub account that owns both images |
+| `DOCKERHUB_TOKEN` | Secret | Access token with read and write permission |
+| `DIGITALOCEAN_ACCESS_TOKEN` | Secret | Token with `app:read` and `app:update` |
+| `DO_APP_ID` | Variable | ID from the app's DigitalOcean address |
+| `DEPLOY_ENABLED` | Variable | `true` to deploy. Anything else only publishes |
+
+### Create the app once
+
+Both images need to be on Docker Hub first. Keep `DEPLOY_ENABLED` unset.
+
+1. In DigitalOcean App Platform, create an app from the Docker Hub image
+   `yash9798/runitback-web` with tag `latest`.
+2. Open **Settings**, edit the **App Spec** and upload
+   [deploy/app.yaml](deploy/app.yaml). It adds the API, which only web can reach.
+3. Add these encrypted variables.
+   - `MONGO_URI` on `api`: the connection string of a MongoDB replica set, such
+     as an Atlas cluster. Its user needs `readWrite` on `runitback` only.
+   - `SECRET_KEY` on `web`: the output of `openssl rand -hex 32`. Changing it
+     signs everyone out.
+4. Open `/ready` on the app's address and expect `{"ready":true}`.
+5. Set `DO_APP_ID`, then `DEPLOY_ENABLED`, in the GitHub repository variables.
+
+Never set `RUNITBACK_LOCAL_HTTP` or `RUNITBACK_LOCAL_SEED` on a public host.
+
+### Roll back
+
+Remove `DEPLOY_ENABLED` and let any running release finish. In the app spec,
+change the image tag of the affected service to the SHA of an earlier commit.
+Check `/ready` and sign in. Enable deployment again once the fix is on `main`.
+A rollback does not change stored data. The
+[optional offline verifier](tools/web_release/README.md) compares written
+release evidence only.
 
 ## Add a feature to either image
 

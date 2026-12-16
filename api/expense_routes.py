@@ -62,7 +62,9 @@ def create_expense_blueprint(require_session, transaction):
         group_id = _resource_id(group_id)
         members = _members(database, group_id, actor)
         if request.method != "POST":
-            rows = store.list_expenses(database.expenses, group_id)
+            rows = list(store.list_expenses(database.expenses, group_id))
+            # Anyone removed during the read must not see bills added since.
+            _members(database, group_id, actor)
             return [serialize_expense(row) for row in rows]
 
         data = _body()

@@ -49,21 +49,29 @@ def expense_date_filter(month=None, year=None):
     return {"$gte": start.isoformat(), "$lt": end.isoformat()}
 
 
-def _authorized_expenses(database, group_id, actor_id, month=None, year=None):
-    """Return the authorized group and its expenses for one requested period."""
-    date_filter = expense_date_filter(month, year)
-    if isinstance(actor_id, str) and ObjectId.is_valid(actor_id):
-        actor_id = ObjectId(actor_id)
+def _authorized_group(database, group_id, actor_id):
+    """Return the group only while the actor is a member."""
     group = database["groups"].find_one({"_id": group_id})
     if group is None:
         raise GroupNotFound
     if actor_id not in group["member_ids"]:
         raise GroupAccessDenied
+    return group
 
+
+def _authorized_expenses(database, group_id, actor_id, month=None, year=None):
+    """Return the authorized group and its expenses for one requested period."""
+    date_filter = expense_date_filter(month, year)
+    if isinstance(actor_id, str) and ObjectId.is_valid(actor_id):
+        actor_id = ObjectId(actor_id)
+    group = _authorized_group(database, group_id, actor_id)
     query = {"group_id": group_id, "deleted": {"$ne": True}}
     if date_filter:
         query["expense_date"] = date_filter
-    return group, list(database["expenses"].find(query))
+    expenses = list(database["expenses"].find(query))
+    # Anyone removed during the read must not see expenses added since.
+    _authorized_group(database, group_id, actor_id)
+    return group, expenses
 
 
 def group_insights(database, group_id, actor_id, month=None, year=None):

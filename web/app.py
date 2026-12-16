@@ -15,6 +15,8 @@ def create_app(
     key = os.environ.get("SECRET_KEY") if secret_key is None else secret_key
     if not key or not key.strip():
         raise RuntimeError("SECRET_KEY is required")
+    if accounts is not None and not isinstance(accounts, AccountService):
+        raise TypeError("Incomplete account service")
 
     app = Flask(__name__)
     app.config.from_mapping(

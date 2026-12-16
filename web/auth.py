@@ -3,7 +3,7 @@
 from functools import wraps
 import re
 import secrets
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from flask import (
     Blueprint,
@@ -26,6 +26,7 @@ class AccountUnavailable(Exception):
     """Adapters translate transport failures and timeouts to this error."""
 
 
+@runtime_checkable
 class AccountService(Protocol):
     """Storage contract for normalized usernames and credentials."""
 
@@ -50,19 +51,28 @@ class AccountService(Protocol):
         """Invalidate this session across web workers."""
 
 
-@auth.errorhandler(AccountUnavailable)
+@auth.app_errorhandler(AccountUnavailable)
 def account_unavailable(_error):
     """Do not expose upstream details or misreport an outage as bad credentials."""
+    if "pending_revocation" in session:
+        return (
+            "Sign-out could not be confirmed. Retry login after service recovery.",
+            503,
+        )
     return "Account service unavailable. Please try again later.", 503
 
 
 def _forget_identity():
     """Revoke a previous browser identity even if account switching fails."""
-    token = session.pop("session_id", None)
+    token = session.pop("session_id", None) or session.pop("pending_revocation", None)
     session.pop("user_id", None)
     accounts = current_app.extensions["accounts"]
-    if token and accounts is not None:
+    if token:
+        session["pending_revocation"] = token
+        if accounts is None:
+            raise AccountUnavailable
         accounts.revoke_session(token)
+        session.pop("pending_revocation")
 
 
 def _new_token() -> str:
@@ -74,12 +84,12 @@ def _new_token() -> str:
 
 @auth.before_request
 def protect_forms() -> None:
-    """Initialize form tokens on GET and validate every POST."""
+    """Initialize form tokens on GET and validate state-changing requests."""
     if request.method == "GET":
         if not session.get("csrf_token"):
             _new_token()
         return
-    if request.method == "POST":
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
         expected = session.get("csrf_token")
         supplied = request.form.get("csrf_token", "")
         if (
@@ -113,6 +123,8 @@ def _form(signing_up: bool, error: str | None = None, status: int = 200):
 
 def _start_session(user_id: str):
     """Replace prior session state and retain only a safe invitation token."""
+    if not isinstance(user_id, str) or not user_id.strip():
+        raise AccountUnavailable
     invite = session.get("pending_invite")
     token = current_app.extensions["accounts"].issue_session(user_id)
     if not isinstance(token, str) or not token.strip():
@@ -150,7 +162,7 @@ def _credentials(signing_up: bool):
             if valid_name and valid_password
             else None
         )
-        if not identity:
+        if identity is None:
             return _form(False, "Incorrect username or password.", 401)
         return _start_session(identity)
     return _register(accounts, username, password, valid_name)
@@ -167,7 +179,12 @@ def _register(accounts, username, password, valid_name):
     user_id = accounts.register(username, password)
     if user_id is None:
         return _form(True, "That username is taken. Choose another one.", 409)
-    return _start_session(user_id)
+    try:
+        return _start_session(user_id)
+    except AccountUnavailable:
+        return _form(
+            False, "Account created. Log in when the service is available.", 503
+        )
 
 
 @auth.route("/signup", methods=["GET", "POST"])
@@ -185,6 +202,7 @@ def login():
 @auth.post("/logout")
 def logout():
     """End the current session."""
+    session.pop("pending_invite", None)
     _forget_identity()
     session.clear()
     return redirect(url_for("auth.login"))
@@ -195,13 +213,16 @@ def login_required(view):
 
     @wraps(view)
     def protected(*args, **kwargs):
+        if request.blueprint != auth.name:
+            protect_forms()
         accounts = current_app.extensions["accounts"]
         user_id = session.get("user_id")
+        token = session.get("session_id")
         if (
             not user_id
+            or not token
             or accounts is None
-            or accounts.valid_session(user_id, session.get("session_id", ""))
-            is not True
+            or accounts.valid_session(user_id, token) is not True
         ):
             session.pop("user_id", None)
             session.pop("session_id", None)

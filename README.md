@@ -1,8 +1,9 @@
 # RunItBack
 
-RunItBack will help groups split expenses and record repayments. This first
-step checks whether the Flask web app can reach the Flask API. No accounts,
-database or credentials are needed.
+The Flask web app checks the Flask API over HTTP. For feature work see [API.md](API.md) and the
+[shared example](tests/dinner.json). Run `web/.venv/bin/python -m pytest tests/test_contracts.py`
+in the web environment below to check the example. Authentication and
+group features are still in development.
 
 ## Run locally
 

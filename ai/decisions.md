@@ -163,3 +163,12 @@ it with Python's `os.getenv` at startup preserves the existing local default
 without a settings module or extra dependency. Tests check the requested
 health URL with and without an override. A local test on port 5082 verified
 the override independently of Docker.
+
+## December 15, 2026 — Shared contracts and account ownership
+
+Brian and Mihir agreed that Mihir owns authentication end to end, including
+registration, login, session endpoints and the web adapter. Brian owns the
+shared MongoDB connection and integration. API.md maps the proposed requests
+to Mihir's AccountService in PR #2. A shared JSON example gives the team
+consistent IDs, allocations and balances while the routes are being built.
+The example tests validate the data and leave feature behavior to its owners.

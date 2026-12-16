@@ -281,3 +281,20 @@ def test_invalid_records(expense, payment, reason):
     """A mixed group or corrupt financial record must not produce a balance."""
     with pytest.raises(ValueError, match=reason):
         calculate_balances(GROUP, MEMBERS, [expense], [payment])
+
+
+def test_undo_does_not_adjust_repayments_or_other_bills():
+    """A deleted record contributes nothing, even in an unfiltered input."""
+    marker = {
+        "group_id": GROUP,
+        "creator_id": A,
+        "submission_key": "a" * 32,
+        "deleted": True,
+    }
+    assert calculate_balances(GROUP, MEMBERS, [marker], []) == calculate_balances(
+        GROUP, MEMBERS, [], []
+    )
+    assert (
+        calculate_balances(GROUP, MEMBERS, [marker, BILL], [PAYMENT])
+        == DINNER["balances"]
+    )

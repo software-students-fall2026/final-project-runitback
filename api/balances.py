@@ -63,6 +63,8 @@ def calculate_balances(group_id, member_ids, expenses, repayments):
     for expense in expenses:
         if str(expense["group_id"]) != str(group_id):
             raise ValueError("wrong_group")
+        if expense.get("deleted") is True:
+            continue
         amount = _cents(expense["amount_cents"])
         balances[str(expense["payer_id"])] += amount
         allocated = 0

@@ -194,3 +194,11 @@ Brian chose a separate image built from api/ so the API can be tested
 and delivered independently. The image follows the Python and Gunicorn
 pattern from Mihir's web Dockerfile. Its health check tests the process
 even when MongoDB is down. The standalone test exercises this distinction.
+
+## December 15, 2026 — Brian's web container
+
+Brian reused Mihir's Python image, non-root user, Gunicorn command and
+port 8080 from PR #2. A recursive copy supports the existing templates
+and future auth files without requiring unfinished modules at build time.
+Mihir owns the auth routes and adapter. Reconcile the status page with
+his login redirect when integrating the two versions of the root route.

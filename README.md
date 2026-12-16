@@ -31,6 +31,13 @@ Run `sh api/tests/check_image.sh` to build and test the non-root Gunicorn
 server without networking. It checks HTTP 200 for liveness and HTTP 503
 for readiness without a database. The test removes its container on exit.
 
+## Check the web image alone
+
+Run `docker build -t runitback-web:local web` from the root, then
+`docker run --rm -p 127.0.0.1:5001:8080 runitback-web:local`.
+Check `curl -i http://127.0.0.1:5001/health` from another terminal.
+The standalone container has no API service at its default loopback address.
+
 ## Run locally
 
 Use Python 3.12 and two terminals. Start each in the repository root.

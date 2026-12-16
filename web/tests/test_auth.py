@@ -10,6 +10,7 @@ import pytest
 from werkzeug.security import check_password_hash
 
 from web.app import create_app
+from web.auth import AccountUnavailable
 from web.tests.accounts import MemoryAccounts
 
 PASSWORD = "correct-horse-battery-staple"
@@ -570,3 +571,54 @@ def test_invalid_login_invite_ignored(client, member):
     assert_redirect(submit(client, "/login", member["username"]), "/account")
     with client.session_transaction() as state:
         assert "pending_invite" not in state
+
+
+def unavailable(*_args):
+    """Simulate an adapter translating a failed transport."""
+    raise AccountUnavailable("private upstream details")
+
+
+@pytest.mark.parametrize("result", [False, None, "true", 1])
+def test_readiness_requires_explicit_success(client, accounts, monkeypatch, result):
+    monkeypatch.setattr(accounts, "ready", lambda: result)
+    response = client.get("/ready")
+    assert response.status_code == 503
+    assert response.get_json() == {"ready": False}
+    assert response.cache_control.no_store
+    assert client.get("/health").status_code == 200
+
+
+def test_readiness_recovers(client, accounts, monkeypatch):
+    with monkeypatch.context() as patch:
+        patch.setattr(accounts, "ready", unavailable)
+        assert client.get("/ready").status_code == 503
+    assert client.get("/ready").get_json() == {"ready": True}
+
+
+@pytest.mark.parametrize("operation", ["authenticate", "issue_session"])
+def test_login_outage_keeps_invitation(
+    client, accounts, member, monkeypatch, operation
+):
+    with client.session_transaction() as state:
+        state["pending_invite"] = "opaque_abc"
+    monkeypatch.setattr(accounts, operation, unavailable)
+    response = submit(client, "/login", member["username"])
+    assert response.status_code == 503
+    assert b"private upstream details" not in response.data
+    assert_anonymous(client)
+    with client.session_transaction() as state:
+        assert state["pending_invite"] == "opaque_abc"
+
+
+def test_invalid_session_response(client, accounts, monkeypatch):
+    monkeypatch.setattr(accounts, "issue_session", lambda _user: " ")
+    assert submit(client, "/signup").status_code == 503
+    assert_anonymous(client)
+
+
+def test_protected_route_fails_closed(client, accounts, member, monkeypatch):
+    assert_redirect(submit(client, "/login", member["username"]), "/account")
+    monkeypatch.setattr(accounts, "valid_session", unavailable)
+    assert client.get("/account").status_code == 503
+    monkeypatch.setattr(accounts, "valid_session", lambda *_args: "false")
+    assert_redirect(client.get("/account"), "/login")

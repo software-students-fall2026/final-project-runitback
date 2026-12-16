@@ -22,8 +22,15 @@ _INVITE = re.compile(r"[A-Za-z0-9_-]{1,128}", re.ASCII)
 auth = Blueprint("auth", __name__)
 
 
+class AccountUnavailable(Exception):
+    """Adapters translate transport failures and timeouts to this error."""
+
+
 class AccountService(Protocol):
     """Storage contract for normalized usernames and credentials."""
+
+    def ready(self) -> bool:
+        """Check account and session availability with a bounded timeout."""
 
     def register(self, username: str, password: str) -> str | None:
         """Return a new user ID, or None for a duplicate username."""
@@ -41,6 +48,12 @@ class AccountService(Protocol):
 
     def revoke_session(self, token: str) -> None:
         """Invalidate this session across web workers."""
+
+
+@auth.errorhandler(AccountUnavailable)
+def account_unavailable(_error):
+    """Do not expose upstream details or misreport an outage as bad credentials."""
+    return "Account service unavailable. Please try again later.", 503
 
 
 def _forget_identity():
@@ -101,8 +114,11 @@ def _form(signing_up: bool, error: str | None = None, status: int = 200):
 def _start_session(user_id: str):
     """Replace prior session state and retain only a safe invitation token."""
     invite = session.get("pending_invite")
+    token = current_app.extensions["accounts"].issue_session(user_id)
+    if not isinstance(token, str) or not token.strip():
+        raise AccountUnavailable
     session.clear()
-    session["session_id"] = current_app.extensions["accounts"].issue_session(user_id)
+    session["session_id"] = token
     session["user_id"] = user_id
     _new_token()
     if isinstance(invite, str) and _INVITE.fullmatch(invite):
@@ -184,7 +200,8 @@ def login_required(view):
         if (
             not user_id
             or accounts is None
-            or not accounts.valid_session(user_id, session.get("session_id", ""))
+            or accounts.valid_session(user_id, session.get("session_id", ""))
+            is not True
         ):
             session.pop("user_id", None)
             session.pop("session_id", None)

@@ -5,7 +5,7 @@ from datetime import timedelta
 
 from flask import Flask, redirect, session, url_for
 
-from .auth import AccountService, auth
+from .auth import AccountService, AccountUnavailable, auth
 
 
 def create_app(
@@ -35,9 +35,16 @@ def create_app(
 
     @app.get("/ready")
     def ready():
-        """Distinguish an unconfigured service from a live web process."""
-        configured = accounts is not None
-        return {"ready": configured}, 200 if configured else 503
+        """Require a positive dependency check on every readiness probe."""
+        try:
+            available = accounts is not None and accounts.ready() is True
+        except AccountUnavailable:
+            available = False
+        return (
+            {"ready": available},
+            200 if available else 503,
+            {"Cache-Control": "no-store"},
+        )
 
     @app.get("/")
     def index():

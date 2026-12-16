@@ -47,6 +47,8 @@ jobs:
   build:
     name: Build and smoke-test container
     needs: validate
+    outputs:
+      ready: ${{ steps.smoke.outputs.ready }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -58,6 +60,7 @@ jobs:
         run: docker build --pull --tag "runitback-web:${GITHUB_SHA}" web
 
       - name: Verify container health and authentication pages
+        id: smoke
         shell: bash
         run: |
           set -euo pipefail
@@ -74,8 +77,14 @@ jobs:
             fi
             sleep 2
           done
-          if [[ "${{ vars.WEB_DEPLOY_ENABLED == 'true' }}" == true ]]; then
-            curl --fail --silent http://127.0.0.1:8080/ready
+          status="$(curl --silent --show-error --max-time 5 --output "$RUNNER_TEMP/ready.json" --write-out '%{http_code}' http://127.0.0.1:8080/ready)"
+          if [[ "$status" == 200 ]] && jq -e '.ready == true' "$RUNNER_TEMP/ready.json" >/dev/null; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          elif [[ "$status" == 503 && "${{ vars.WEB_DEPLOY_ENABLED == 'true' }}" == false ]]; then
+            echo 'Account service unavailable. Deployment stays disabled.'
+          else
+            echo 'Readiness check failed.' >&2
+            exit 1
           fi
           for path in login signup; do
             status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 5 "http://127.0.0.1:8080/${path}")"
@@ -98,7 +107,7 @@ jobs:
   deploy:
     name: Publish and deploy production
     needs: build
-    if: vars.WEB_DEPLOY_ENABLED == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: needs.build.outputs.ready == 'true' && vars.WEB_DEPLOY_ENABLED == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
@@ -215,9 +224,9 @@ jobs:
 
           origin="$(jq -er '.[0].default_ingress | select(test("^https://[A-Za-z0-9.-]+/?$"))' "$workdir/app.json")"
           for attempt in {1..12}; do
-            status="$(curl --proto '=https' --silent --output /dev/null --write-out '%{http_code}' --connect-timeout 5 --max-time 10 "${origin%/}/ready" || true)"
-            if [[ "$status" == 200 ]]; then
-              echo 'Production HTTPS health check passed.'
+            status="$(curl --proto '=https' --silent --output "$workdir/ready.json" --write-out '%{http_code}' --connect-timeout 5 --max-time 10 "${origin%/}/ready" || true)"
+            if [[ "$status" == 200 ]] && jq -e '.ready == true' "$workdir/ready.json" >/dev/null; then
+              echo 'Production HTTPS readiness check passed.'
               exit 0
             fi
             sleep 5

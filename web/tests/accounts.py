@@ -20,6 +20,10 @@ class MemoryAccounts:
         """Return a snapshot for storage assertions."""
         return {name: row[1] for name, row in self._users.items()}
 
+    def ready(self):
+        """The synthetic service has no external dependencies."""
+        return True
+
     def register(self, username: str, password: str) -> str | None:
         """Create an account without overwriting an existing username."""
         password_hash = generate_password_hash(password, method=_HASH_METHOD)

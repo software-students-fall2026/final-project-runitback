@@ -19,3 +19,33 @@ def validate_expense(amount_cents, participant_ids):
             raise ValueError("invalid_participants")
     if len(set(participant_ids)) != len(participant_ids):
         raise ValueError("duplicate_participant")
+
+
+def _apportion(amount_cents, weights):
+    """Award leftover cents by descending remainder, then ascending ID."""
+    total = sum(weights.values())
+    cents = {}
+    remainders = {}
+    for user_id, weight in weights.items():
+        cents[user_id], remainders[user_id] = divmod(amount_cents * weight, total)
+    remaining = amount_cents - sum(cents.values())
+    ranked = sorted(weights, key=lambda uid: (-remainders[uid], uid))
+    for user_id in ranked[:remaining]:
+        cents[user_id] += 1
+    return cents
+
+
+def calculate_split(
+    amount_cents, participant_ids, split_type="equal", split_values=None
+):
+    """Return new allocation rows in user ID order for a single expense."""
+    validate_expense(amount_cents, participant_ids)
+    if split_type == "equal":
+        if split_values is not None:
+            raise ValueError("unexpected_split_values")
+        cents = _apportion(amount_cents, dict.fromkeys(participant_ids, 1))
+    else:
+        raise ValueError("invalid_split_type")
+    return [
+        {"user_id": uid, "amount_cents": cents[uid]} for uid in sorted(participant_ids)
+    ]

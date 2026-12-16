@@ -106,3 +106,8 @@ Use positive integer `amount_cents` and a nonempty `participant_ids` list of
 distinct lowercase 24-character hexadecimal user IDs. Omit excluded users,
 including the payer if they do not share the expense. The caller checks
 group membership.
+
+For `split_type: "equal"`, omit `split_values`. Divide the cents evenly and
+assign leftover cents in ascending ID order. Each allocation contains
+`user_id` and `amount_cents`. Return one row per selected ID in ascending
+order, including zero-cent allocations.

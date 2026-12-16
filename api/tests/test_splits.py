@@ -1,8 +1,10 @@
 """Check expense validation and cent allocation by user ID."""
 
+from itertools import permutations
+
 import pytest
 
-from api.splits import validate_expense
+from api.splits import calculate_split, validate_expense
 
 A, B, C = (f"{number:024x}" for number in range(1, 4))
 
@@ -30,3 +32,27 @@ def test_duplicate_participant():
 def test_valid_selection():
     """A single participant can cover the smallest expense."""
     validate_expense(1, [A])
+
+
+def check_split(total, ids, expected, mode="equal", values=None):
+    """Check each ID and the total for every selection order."""
+    for order in permutations(ids):
+        rows = calculate_split(total, list(order), mode, values)
+        assert [row["user_id"] for row in rows] == sorted(ids)
+        assert sum(row["amount_cents"] for row in rows) == total
+        assert {row["user_id"]: row["amount_cents"] for row in rows} == expected
+
+
+def test_equal():
+    """Give tied cents to the lowest IDs even for tiny bills."""
+    check_split(1000, [A, B, C], {A: 334, B: 333, C: 333})
+    check_split(1, [A, B, C], {A: 1, B: 0, C: 0})
+    check_split(10, [B], {B: 10})
+
+
+def test_unknown_or_inconsistent_mode():
+    """Avoid silently treating an invalid split as equal."""
+    with pytest.raises(ValueError, match="invalid_split_type"):
+        calculate_split(10, [A], "other")
+    with pytest.raises(ValueError, match="unexpected_split_values"):
+        calculate_split(10, [A], "equal", {A: 10})

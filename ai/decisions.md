@@ -231,3 +231,6 @@ This avoids adding custom search paths to teammate environments.
 Brian chose positive integer cents and unique participant IDs. Rejecting
 duplicates before building a lookup prevents a repeated selection from
 quietly disappearing. Group membership belongs to the calling feature.
+
+An equal split can leave cents undistributed. Brian chose ascending user ID
+over selection order so two people entering the same bill get the same result.

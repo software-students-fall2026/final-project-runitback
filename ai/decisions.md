@@ -242,3 +242,7 @@ A mismatched total is rejected instead of silently changing a share.
 Brian chose 10,000 integer basis points for 100%. Independent rounding can
 lose cents. Integer division keeps the remainder for each user, so the largest
 fractions receive the extra cents and only ties depend on user ID.
+
+Brian chose positive integer weights for shares. Using their sum directly
+avoids rounding them to percentages before allocating cents. Exclude a person
+by leaving their ID out of the selection.

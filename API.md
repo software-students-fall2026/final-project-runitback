@@ -120,3 +120,7 @@ With `split_type: "percentage"`, use nonnegative basis points totaling
 10,000 (50% is 5,000). Take each whole-cent portion first, then award the
 remaining cents in descending order of fractional remainder. Break ties
 by ascending ID. For 7 cents at 20%, 30% and 50%, the result is 1, 2 and 4.
+
+With `split_type: "shares"`, use positive integer weights. Divide each
+weight by the sum of all weights and apply the same largest-remainder rule.
+Weights of 2, 1 and 1 split 1,000 cents into 500, 250 and 250.

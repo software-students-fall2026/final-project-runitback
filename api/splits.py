@@ -60,6 +60,9 @@ def calculate_split(
     elif split_type == "percentage":
         _validate_values(participant_ids, split_values, 0, 10_000)
         cents = _apportion(amount_cents, split_values)
+    elif split_type == "shares":
+        _validate_values(participant_ids, split_values, 1)
+        cents = _apportion(amount_cents, split_values)
     else:
         raise ValueError("invalid_split_type")
     return [

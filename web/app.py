@@ -16,9 +16,12 @@ _DEFAULT = object()
 
 
 def _probe(url):
-    """Return the API response, treating transport and JSON failures as unknown."""
+    """Return the API response, treating transport and JSON failures as unknown.
+
+    The API can take two seconds to report a database outage, so wait longer.
+    """
     try:
-        response = requests.get(url, timeout=2, allow_redirects=False)
+        response = requests.get(url, timeout=3, allow_redirects=False)
         return response.status_code, response.json()
     except requests.RequestException:
         return None, None

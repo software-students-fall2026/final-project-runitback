@@ -6,6 +6,8 @@
 
 ## Workflow
 
+PR #35 started with feedback from four earlier Insights PRs. Linh used ChatGPT to help refactor how Insights reads active expenses and update the test fixtures. She reviewed the changes locally before pushing. The PR also added regression tests and fixed how the dashboard handles invalid responses and displays dollar amounts. Brian reviewed the changes independently, ran focused tests himself, and approved the PR before it was merged. [Insights PR #35](https://github.com/software-students-fall2026/final-project-runitback/pull/35)
+
 ## Skills, hooks, and integrations
 
 ## Guardrails
@@ -16,7 +18,11 @@
 
 ## Evaluation
 
+The agent helped with the refactor, but getting the calculation right was only part of the work. The dashboard also needed to handle invalid responses and display money without floating-point rounding. Brian personally verified 61 focused tests, 15 shared-query checks, and eight membership scenarios. The membership scenarios used simulated database operations. Brian also reported that Codex ran the full suite and all 958 tests passed. The PR discussion doesn’t record time spent or AI costs. [Verification on PR #35](https://github.com/software-students-fall2026/final-project-runitback/pull/35#pullrequestreview-6376546700)
+
 ## Insights
+
+One lesson from the Insights work was how easily the review could have stopped at the API. The API can return the right totals while the dashboard still displays an amount incorrectly or handles an error poorly. Next time, we should write down a few end-to-end checks before asking an agent to make changes. Our $90 dinner example is a good one: check what the dashboard shows before repayment, confirm the repayment, then check that balances reach zero while total spending stays at $90. That gives the developer and the reviewer the same concrete result to check. [RunItBack demo steps](https://github.com/software-students-fall2026/final-project-runitback#start-all-three-services)
 
 ## Individual reflections
 

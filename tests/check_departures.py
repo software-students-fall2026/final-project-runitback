@@ -102,10 +102,21 @@ def check_leaving(friends):
     print("Leaving, rejoining and keeping the owner passed", flush=True)
 
 
-def late_bill(friends, group, delay):
-    """Save a bill that would leave Bea owing money."""
-    sleep(delay)
-    return friends.bill(group, "alex", "alex", "bea")
+def race(friends, group, path, lead):
+    """Save a bill that leaves Bea owing while deleting a path.
+
+    The deletion starts first by the given lead in seconds. A negative lead
+    starts the bill first.
+    """
+
+    def late(delay, action, *args):
+        sleep(max(delay, 0))
+        return action(*args).status_code
+
+    with ThreadPoolExecutor(2) as pool:
+        bill = pool.submit(late, lead, friends.bill, group, "alex", "alex", "bea")
+        gone = pool.submit(late, -lead, friends.send, "alex", "DELETE", path)
+        return bill.result(), gone.result()
 
 
 def check_race(friends, rounds=25):
@@ -115,11 +126,9 @@ def check_race(friends, rounds=25):
         group = friends.group()
         bea = friends.ids["bea"]
         path = f"/groups/{group['id']}"
-        with ThreadPoolExecutor(2) as pool:
-            # Start the bill 0-96 ms late, so that each side wins some rounds.
-            bill = pool.submit(late_bill, friends, group, step * 0.004)
-            gone = pool.submit(friends.send, "alex", "DELETE", f"{path}/members/{bea}")
-            result = bill.result().status_code, gone.result().status_code
+        # Leads from -96 to 96 ms let each side win some rounds.
+        lead = (step - rounds // 2) * 0.008
+        result = race(friends, group, f"{path}/members/{bea}", lead)
         assert result[0] in (201, 400, 403, 409) and result[1] in (204, 409), result
         assert result != (201, 204), "a removed member owes money"
         stayed = bea in friends.call("alex", "GET", path)["member_ids"]
@@ -153,10 +162,8 @@ def check_delete_race(friends, rounds=25):
     outcomes = set()
     for step in range(rounds):
         group = friends.group()
-        with ThreadPoolExecutor(2) as pool:
-            bill = pool.submit(late_bill, friends, group, step * 0.004)
-            gone = pool.submit(friends.send, "alex", "DELETE", f"/groups/{group['id']}")
-            result = bill.result().status_code, gone.result().status_code
+        lead = (step - rounds // 2) * 0.008
+        result = race(friends, group, f"/groups/{group['id']}", lead)
         assert result[0] in (201, 403, 404, 409) and result[1] in (204, 409), result
         assert result != (201, 204), "a bill was saved in a deleted group"
         outcomes.add(result)

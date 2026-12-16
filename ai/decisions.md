@@ -237,3 +237,10 @@ the resolved MongoDB target and project volume before startup or cleanup.
 Publishing no MongoDB port still let web and MongoDB share a network.
 Brian chose separate frontend and database networks. Only the API joins
 both, keeping database access in one service without a new dependency.
+
+## December 16, 2026 — Brian's reference checks
+
+Katie identified the risk of querying BSON references with strings. Matching
+strings alone allowed a malformed group ID in the shared example. Brian chose
+to check canonical IDs and membership here. The feature branches will test
+actual storage and queries once the writers and readers are available.

@@ -515,6 +515,15 @@ none are left without a group. Hiding the group and keeping its records was the
 alternative, but nobody could open them. Saving a bill updates the group record,
 so a bill and a deletion at the same moment cannot both succeed.
 
+
+### December 16, 2026 — Suspected prompt injection
+
+While preparing my third Insights PR, Codex flagged
+instructions-agentic.md as potentially containing
+agent-directed instructions. I stopped the session
+and preserved the existing work and transcripts.
+No security safeguards or hooks were disabled.
+
 ## December 16, 2026 — Brian's inline expense entry
 
 Brian approved entering the amount and description directly beside group

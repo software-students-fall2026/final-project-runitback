@@ -6,6 +6,8 @@ from flask import Flask
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
+from .accounts import accounts
+
 
 def create_app():
     """Create the API and share one lazy MongoDB client per application."""
@@ -17,6 +19,7 @@ def create_app():
     )
     database = client[os.getenv("MONGO_DBNAME", "runitback")]
     app.extensions["mongo"] = database
+    app.register_blueprint(accounts)
 
     @app.get("/api/health")
     def health():

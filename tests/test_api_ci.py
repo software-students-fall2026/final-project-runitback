@@ -17,17 +17,22 @@ DOWN = (503, {"ready": False})
 
 
 def test_workflow_gates():
-    """Catch steps that skip failures or add delivery after the image check."""
+    """Catch steps that skip failures or release an image that was not checked."""
     workflow = Path(".github/workflows/api.yml").read_text(encoding="utf-8")
-    assert not re.search(r"\b(?:continue-on-error|if|needs)\s*:", workflow)
-    assert "secrets." not in workflow
-    assert "contents: read" in workflow
-    assert "persist-credentials: false" in workflow
-    assert re.findall(r"uses: (\S+)", workflow) == [
-        "actions/checkout@v4",
-        "actions/setup-python@v5",
-    ]
-    assert workflow.rstrip().endswith("run: sh tests/check_api_image.sh")
+    checks, release = workflow.split("\n  release:\n")
+    assert "continue-on-error" not in workflow
+    assert "secrets." not in checks and "docker push" not in checks
+    assert "contents: read" in checks
+    assert "persist-credentials: false" in checks
+    check = checks.index("run: sh tests/check_api_image.sh")
+    # Only saving the checked image may depend on the event.
+    assert not re.search(r"\b(?:if|needs)\s*:", checks[:check])
+    assert check < checks.index("docker save") < checks.index("upload-artifact@")
+    on_main = "if: github.event_name == 'push' && github.ref == 'refs/heads/main'"
+    assert checks.count(on_main) == 2
+    assert "needs: api\n" in release and on_main in release
+    assert "uses: ./.github/workflows/release.yml" in release
+    assert "service: api\n" in release
 
 
 def test_outage_http():
@@ -127,10 +132,10 @@ esac
     docker.chmod(0o755)
     (tmp_path / "python").symlink_to(sys.executable)
 
-    def run(fail_at=0):
+    def run(fail_at=0, image=None):
         trace = tmp_path / f"trace-{fail_at}"
         result = subprocess.run(
-            ["/bin/sh", "tests/check_api_image.sh"],
+            ["/bin/sh", "tests/check_api_image.sh", *filter(None, [image])],
             env={"PATH": str(tmp_path), "TRACE": str(trace), "FAIL_AT": str(fail_at)},
             check=False,
         )
@@ -170,6 +175,18 @@ def test_image_sequence(run_image):
         "network rm network-id",
         f"image rm {tag}",
     ]
+
+
+def test_image_is_tagged_after_every_check(run_image):
+    """CI must publish the image that passed, never one from a failed check."""
+    status, commands = run_image(0, "runitback-api:abc")
+    assert status == 0
+    tag = commands[0].split()[2]
+    assert commands.index(f"tag {tag} runitback-api:abc") == 13
+    assert commands[12] == "exec -i api-id python -I - ready"
+    status, commands = run_image(13, "runitback-api:abc")
+    assert status != 0
+    assert not [line for line in commands if line.startswith("tag ")]
 
 
 @pytest.mark.parametrize("fail_at", range(1, 18))

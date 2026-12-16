@@ -1,5 +1,6 @@
 #!/bin/sh
-# Run from the repository root. Only remove resources this check created.
+# Run from the repository root. Optionally tag the exact image that passed.
+# Only remove resources this check created.
 set -eu
 run_id=$(python -c 'import uuid; print(uuid.uuid4().hex)')
 tag="runitback-api:ci-$run_id"
@@ -48,3 +49,4 @@ docker stop "$mongo"
 probe unavailable
 start_mongo
 probe ready
+if [ -n "${1:-}" ]; then docker tag "$image" "$1"; fi

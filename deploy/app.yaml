@@ -1,0 +1,47 @@
+# DigitalOcean App Platform. Only web is public. The API has no ingress rule.
+# Add MONGO_URI to api and SECRET_KEY to web as encrypted variables in the
+# control panel. Never write their values in this file.
+name: runitback
+region: nyc
+ingress:
+  rules:
+    - match:
+        path:
+          prefix: /
+      component:
+        name: web
+services:
+  - name: web
+    image:
+      registry_type: DOCKER_HUB
+      registry: yash9798
+      repository: runitback-web
+      tag: latest
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-0.5gb
+    http_port: 8080
+    # /ready also needs the API and database, so an outage there would
+    # restart healthy web containers. The release script checks /ready.
+    health_check:
+      http_path: /health
+    envs:
+      - key: API_URL
+        value: http://api:5002
+        scope: RUN_TIME
+  - name: api
+    image:
+      registry_type: DOCKER_HUB
+      registry: yash9798
+      repository: runitback-api
+      tag: latest
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-0.5gb
+    internal_ports:
+      - 5002
+    health_check:
+      http_path: /api/health
+      port: 5002
+    envs:
+      - key: MONGO_DBNAME
+        value: runitback
+        scope: RUN_TIME

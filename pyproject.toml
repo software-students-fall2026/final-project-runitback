@@ -10,4 +10,5 @@ testpaths = [
     "tests",
     "api/tests",
     "web/tests",
+    "deploy/tests",
 ]

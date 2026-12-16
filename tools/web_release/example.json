@@ -1,0 +1,8 @@
+{
+  "service": "web",
+  "image": "example/web:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "phase": "ACTIVE",
+  "status": 200,
+  "ready": true,
+  "rollback_image": "example/web:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+}

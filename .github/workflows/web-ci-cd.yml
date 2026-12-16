@@ -39,3 +39,16 @@ jobs:
           python -m coverage run --source=web --omit='*/tests/*' -m pytest web/tests
           python -m coverage report --precision=2 --fail-under=80
           python -m coverage report --precision=2 --include='web/auth.py' --fail-under=90
+
+  build:
+    name: Verify the web image with the API and MongoDB
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Build and verify readiness, outage and recovery
+        run: sh tests/check_web_image.sh "runitback-web:${GITHUB_SHA}"

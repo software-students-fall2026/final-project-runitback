@@ -33,10 +33,14 @@ class Collection:
             if document["group_id"] != query["group_id"]:
                 continue
             date_range = query.get("expense_date")
-            if date_range and not (
-                date_range["$gte"] <= document["expense_date"] < date_range["$lt"]
-            ):
-                continue
+            if date_range:
+                expense_date = document["expense_date"]
+                if expense_date < date_range["$gte"]:
+                    continue
+                if "$lt" in date_range and expense_date >= date_range["$lt"]:
+                    continue
+                if "$lte" in date_range and expense_date > date_range["$lte"]:
+                    continue
             matches.append(deepcopy(document))
         return matches
 
@@ -88,11 +92,25 @@ def test_expense_date_filter_handles_month_year_and_all_time():
         "$lt": "2027-01-01",
     }
     assert not expense_date_filter()
+    assert expense_date_filter(month="9999-12") == {
+        "$gte": "9999-12-01",
+        "$lte": "9999-12-31",
+    }
+    assert expense_date_filter(year="9999") == {
+        "$gte": "9999-01-01",
+        "$lte": "9999-12-31",
+    }
 
 
 @pytest.mark.parametrize(
     ("month", "year"),
-    [("2026-02", "2026"), ("2026-13", None), (None, "0000")],
+    [
+        ("", None),
+        (None, ""),
+        ("2026-02", "2026"),
+        ("2026-13", None),
+        (None, "0000"),
+    ],
 )
 def test_expense_date_filter_rejects_invalid_periods(month, year):
     """Ambiguous or non-calendar filter values are invalid client input."""

@@ -238,3 +238,7 @@ over selection order so two people entering the same bill get the same result.
 Brian chose exact amounts in cents keyed by user ID. Matching keys against
 the selection prevents a reordered list from assigning someone else's amount.
 A mismatched total is rejected instead of silently changing a share.
+
+Brian chose 10,000 integer basis points for 100%. Independent rounding can
+lose cents. Integer division keeps the remainder for each user, so the largest
+fractions receive the extra cents and only ties depend on user ID.

@@ -86,3 +86,34 @@ def test_wrong_exact_total(total):
     """Catch even a one-cent discrepancy."""
     with pytest.raises(ValueError, match="invalid_split_total"):
         calculate_split(1000, [A], "exact", {A: total})
+
+
+def test_percentage():
+    """The highest remainder wins even when its ID is last."""
+    check_split(
+        1000,
+        [A, B, C],
+        {A: 500, B: 300, C: 200},
+        "percentage",
+        {A: 5000, B: 3000, C: 2000},
+    )
+    check_split(
+        7, [A, B, C], {A: 1, B: 2, C: 4}, "percentage", {A: 2000, B: 3000, C: 5000}
+    )
+    check_split(
+        1, [A, B, C], {A: 0, B: 1, C: 0}, "percentage", {A: 0, B: 5000, C: 5000}
+    )
+
+
+@pytest.mark.parametrize("value", [9999, 10001])
+def test_invalid_percentage(value):
+    """Require integer basis points totaling exactly 10,000."""
+    with pytest.raises(ValueError, match="invalid_split_total"):
+        calculate_split(100, [A], "percentage", {A: value})
+
+
+@pytest.mark.parametrize("value", [-1, 1.0, True])
+def test_invalid_basis_points(value):
+    """A valid sum cannot make a negative or non-integer input valid."""
+    with pytest.raises(ValueError, match="invalid_split_value"):
+        calculate_split(100, [A, B], "percentage", {A: value, B: 10000 - value})

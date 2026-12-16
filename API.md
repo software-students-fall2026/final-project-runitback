@@ -115,3 +115,8 @@ order, including zero-cent allocations.
 For custom splits, `split_values` maps every selected user ID to its integer
 input. Missing or extra IDs are invalid. With `split_type: "exact"`, use
 nonnegative cents totaling the expense amount.
+
+With `split_type: "percentage"`, use nonnegative basis points totaling
+10,000 (50% is 5,000). Take each whole-cent portion first, then award the
+remaining cents in descending order of fractional remainder. Break ties
+by ascending ID. For 7 cents at 20%, 30% and 50%, the result is 1, 2 and 4.

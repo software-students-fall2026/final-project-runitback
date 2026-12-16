@@ -1,0 +1,33 @@
+# Prefix matching is positional. Cover the team's usual origin and tracking
+# options. The pre-push hook independently checks the actual destinations.
+push_flags = ["-f", "--force", "--force-with-lease", "--force-if-includes", "--mirror", "--no-verify"]
+tracking = ["-u", "--set-upstream"]
+for before in [[], ["origin"], [tracking], [tracking, "origin"], ["origin", tracking]]:
+    prefix_rule(
+        pattern = ["git", "push"] + before + [push_flags],
+        decision = "forbidden",
+        justification = "Push the reviewed feature branch without force.",
+        not_match = ["git push origin brian/feature", "git push -u origin brian/feature"],
+    )
+
+prefix_rule(
+    pattern = ["git", ["rebase", "filter-branch", "filter-repo", "update-ref", "reset", "replace"]],
+    decision = "forbidden",
+    justification = "Preserve history. Use a new commit or git revert.",
+    match = ["git rebase main", "git reset --hard HEAD~1"],
+    not_match = ["git status", "git revert HEAD"],
+)
+
+rebase_flags = ["-r", "--rebase", "--rebase=true", "--rebase=merges", "--rebase=interactive"]
+for before in [[], ["origin"]]:
+    prefix_rule(
+        pattern = ["git", "pull"] + before + [rebase_flags],
+        decision = "forbidden",
+        justification = "Use git pull --no-rebase.",
+    )
+
+prefix_rule(
+    pattern = ["git", "commit", "--amend"],
+    decision = "forbidden",
+    justification = "Create a new single-line commit.",
+)

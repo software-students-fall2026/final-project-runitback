@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RunItBack Insights</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='insights.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='group_nav.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='site_header.css') }}">
+  </head>
+  <body>
+    {% include "site_header.html" %}
+    <main class="dashboard">
+      {% include "group_nav.html" %}
+      <h1>Group Insights</h1>
+      <div class="filters">
+        <form method="get">
+          <label>Month <input type="month" name="month" value="{{ month or '' }}" required></label>
+          <button type="submit">Show month</button>
+        </form>
+        <form method="get">
+          <label>Year <input type="number" name="year" min="2000" max="9999" value="{{ year or '' }}" required></label>
+          <button type="submit">Show year</button>
+        </form>
+        <a href="{{ request.path }}">All time</a>
+      </div>
+      {% if error %}<p class="state error" role="alert">{{ error }}</p>{% endif %}
+      {% if insights %}
+      <section class="metrics" aria-label="Insight metrics">
+        <article><h2>Group spending</h2><p>${{ '%.2f'|format(insights.group_spending_cents / 100) }}</p></article>
+        <article><h2>Your share</h2><p>${{ '%.2f'|format(insights.personal_share_cents / 100) }}</p></article>
+        <article><h2>Amount paid</h2><p>${{ '%.2f'|format(insights.amount_paid_cents / 100) }}</p></article>
+        <article><h2>Largest expense</h2><p>{% if insights.largest_expense %}{{ insights.largest_expense.description }}: ${{ '%.2f'|format(insights.largest_expense.amount_cents / 100) }}{% else %}None{% endif %}</p></article>
+      </section>
+      <section class="charts">
+        <article><h2>Spending over time</h2>{% set max_spending = (insights.spending_over_time | map(attribute='amount_cents') | max) if insights.spending_over_time else 1 %}<ul class="bars">{% for point in insights.spending_over_time %}<li><span>{{ point.period }}</span><meter min="0" max="{{ max_spending }}" value="{{ point.amount_cents }}">{{ point.amount_cents }}</meter><strong>${{ '%.2f'|format(point.amount_cents / 100) }}</strong></li>{% else %}<li class="state">No expenses in this period.</li>{% endfor %}</ul></article>
+        <article><h2>Paid by member</h2>{% set max_paid = (insights.paid_by_member | map(attribute='amount_cents') | max) if insights.paid_by_member else 1 %}<ul class="bars">{% for member in insights.paid_by_member %}<li><span>{{ group.names.get(member.user_id, 'Former member') }}</span><meter min="0" max="{{ max_paid }}" value="{{ member.amount_cents }}">{{ member.amount_cents }}</meter><strong>${{ '%.2f'|format(member.amount_cents / 100) }}</strong></li>{% else %}<li class="state">No payments in this period.</li>{% endfor %}</ul></article>
+      </section>
+      {% endif %}
+    </main>
+  </body>
+</html>

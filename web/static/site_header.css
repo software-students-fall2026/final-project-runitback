@@ -1,0 +1,5 @@
+.site-header { background: #fff; border-bottom: 1px solid #dce3db; font: 1rem/1.5 system-ui, sans-serif; }
+.site-header > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; width: min(1040px, 92%); margin: auto; padding: 18px 0; }
+.site-brand { display: flex; align-items: center; gap: 12px; color: #142f26; font-size: 1.2rem; font-weight: 800; letter-spacing: -.04em; text-decoration: none; }
+.site-header nav { display: flex; gap: 16px; }
+.site-header nav a { color: #185e49; font-weight: 600; text-underline-offset: .2em; }

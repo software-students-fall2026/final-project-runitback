@@ -1,5 +1,13 @@
 # Mihir Ganesan’s web decisions
 
+## December 15, 2026 — Personal verification and integration boundary
+
+Mihir Ganesan personally tested [PR #2](https://github.com/software-students-fall2026/final-project-runitback/pull/2) in the local browser preview using temporary account storage. He confirmed all seven checks passed. Signup succeeded and signed him in automatically. Logout worked. Login rejected an incorrect password and accepted valid credentials. Signup rejected both duplicate usernames and mismatched password confirmation.
+
+Mihir authorized recording these results separately from automated tests and posting the [AI-generated review of Brian’s setup](https://github.com/software-students-fall2026/final-project-runitback/pull/1#pullrequestreview-6364307250) under his supervision. He did not report testing persistent accounts, group access or a deployed environment.
+
+For release preparation, Codex proposed checking the account service on each readiness request. Checking only whether an adapter exists could let an unreachable service pass. Keep deployment gated pending Brian’s API contract and a working production dependency check.
+
 ## December 15, 2026 — Scope and authentication
 
 Mihir rejected independent invitation CRUD and extra profile features. Yash owns invitations and authorization. Preserve only an opaque continuation reference across signup and login, then redirect to a fixed local endpoint. This avoids taking arbitrary redirect URLs or putting bearer codes in signed, readable cookies. Confirm the handoff with Yash.

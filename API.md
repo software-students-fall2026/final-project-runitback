@@ -101,6 +101,7 @@ Each feature still checks membership, ownership and permissions.
 | Yash | GET `/groups/{id}` | Read the group and member names |
 | Yash | POST `/groups` | Create with `name` |
 | Yash | PATCH `/groups/{id}` | Any member renames with `name` |
+| Yash | DELETE `/groups/{id}/members/{user_id}` | Owner removes a member, or a member leaves with their own ID. 204 |
 | Yash | DELETE `/groups/{id}` | Pending. Delete as owner |
 | Yash | POST `/groups/join` | `invite_code` returns the joined group |
 | Brian | POST / GET `/groups/{id}/expenses` | Create from the example request or list saved expenses |
@@ -332,9 +333,12 @@ For group removal or departure, load the group using
 `MongoRepaymentStore.read_in_session` and check `departure_status` in the
 same transaction as the membership change. Require zero net and no pending
 payments in either direction. Advance `ledger_version` when changing membership.
-Joining advances it too. Renaming
-does not, because it changes no debts. Removal, departure and deletion are
-still pending.
+`api/departures.py` does this for both. Joining advances the version too.
+Renaming does not, because it changes no debts. Deletion is still pending.
+
+Departures return 409 `unsettled_balance`, `pending_repayment`,
+`owner_cannot_leave` or `group_conflict`, 403 `forbidden` and 404 `not_member`.
+A removal replaces the invite code. Leaving keeps it.
 
 ## Balance calculation
 

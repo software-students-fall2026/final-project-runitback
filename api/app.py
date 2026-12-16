@@ -7,6 +7,7 @@ from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
 from api.accounts import accounts, require_session
+from api.departures import create_departure_blueprint
 from api.expense_routes import create_expense_blueprint
 from api.expense_store import ExpenseWriteError
 from api.group_access import group_access, require_member
@@ -29,6 +30,7 @@ def create_app(*, register_expenses=True):
 
     app.register_blueprint(accounts)
     app.register_blueprint(create_group_blueprint(require_session))
+    app.register_blueprint(create_departure_blueprint(require_session))
     app.register_blueprint(group_access)
     if register_expenses:
         app.register_blueprint(

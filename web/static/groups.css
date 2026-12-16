@@ -25,3 +25,8 @@ dd { margin: 0; overflow-wrap: anywhere; }
 details { margin-top: 12px; }
 summary { width: max-content; color: #185e49; font-weight: 600; cursor: pointer; }
 details form { margin-top: 10px; }
+.members a { margin-left: 4px; color: #8c1d18; font-size: .875rem; }
+.leave { margin: 12px 0 0; }
+.leave a { color: #8c1d18; font-weight: 600; }
+button.danger { border-color: #8c1d18; background: #8c1d18; }
+.cancel { padding: 10px 8px; color: #185e49; }

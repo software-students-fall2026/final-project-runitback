@@ -451,3 +451,21 @@ only for an explicit false flag would hide older active bills. The local
 Insights fix therefore excludes only records marked deleted. Keep it separate
 so it can be dropped if Linh supplies the fix. The separate expense and
 settlement checks run on disposable data after the Compose recovery check.
+
+## December 16, 2026 — Yash's rules for leaving and deleting groups
+
+Yash decided that members may leave and owners may remove them only at a $0
+balance with no pending payments. The owner cannot leave. Removing someone
+changes the invite code so they cannot rejoin with the old one. Leaving by
+choice keeps the code. One transaction checks the balance and changes the
+membership, because a bill saved at the same moment could otherwise leave a
+former member owing money.
+
+The agent suggested keeping removal and leaving in one branch because they
+share that check, with deletion separate. Yash had proposed splitting rename,
+removal, and leaving with deletion. He agreed to the new split and asked for
+ownership transfer as a later feature.
+
+Deleting a group will be for the owner only and will also require everyone to
+be settled, so an owner cannot erase a debt. Yash considered a prompt to
+settle up when deletion is refused and deferred it.

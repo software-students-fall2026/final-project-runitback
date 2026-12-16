@@ -102,3 +102,4 @@ PYTHON
 echo 'Web, API, MongoDB recovery and volume persistence passed'
 compose exec -T api python - < tests/check_expense_store.py
 compose exec -T api python - < tests/check_settlement.py
+compose exec -T api python - < tests/check_departures.py

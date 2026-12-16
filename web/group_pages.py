@@ -22,6 +22,7 @@ from web.group_client import (
     create_group,
     join_group,
     list_groups,
+    remove_member,
     rename_group,
 )
 
@@ -129,6 +130,50 @@ def rename(group_id):
             return _groups("You’re not in that group.", 403)
         return _groups("Couldn’t confirm the new name. Check the list first.", 503)
     return redirect(url_for(".groups"), code=303)
+
+
+def _departure_error(error, leaving):
+    """Say what to do next. Balances can fix only the first two."""
+    if error.code == "unsettled_balance":
+        who = "You need" if leaving else "They need"
+        return f"{who} a $0 balance first. Settle up, then try again."
+    if error.code == "pending_repayment":
+        return "A payment is waiting for confirmation. Confirm it, then try again."
+    if error.code == "owner_cannot_leave":
+        return "The owner can’t leave the group."
+    if error.code == "group_conflict":
+        return "The group just changed. Try again."
+    return "Couldn’t confirm the change. Check your groups before trying again."
+
+
+@pages.route("/groups/<group_id>/members/<user_id>/remove", methods=["GET", "POST"])
+@login_required
+def remove(group_id, user_id):
+    """Confirm before the owner removes someone or a member leaves."""
+    group = require_group(group_id)
+    leaving = user_id == session["user_id"]
+    if user_id not in group["member_ids"]:
+        return _groups("That person isn’t in the group.", 404)
+    if not leaving and group["owner_id"] != session["user_id"]:
+        abort(403)
+    message, unsettled, status = None, False, 200
+    if request.method == "POST":
+        try:
+            remove_member(session["session_id"], group_id, user_id)
+            return redirect(url_for(".groups"), code=303)
+        except GroupError as error:
+            if error.status == 401:
+                return redirect("/login")
+            message, status = _departure_error(error, leaving), error.status
+            unsettled = error.code in ("unsettled_balance", "pending_repayment")
+    page = render_template(
+        "depart.html",
+        group=group,
+        user_id=user_id,
+        error=message,
+        unsettled=unsettled,
+    )
+    return page, status
 
 
 # Saving a code changes nothing on the server, so links can use GET.

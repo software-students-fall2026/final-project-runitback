@@ -124,6 +124,78 @@ def test_rename_failures(client, api):
     assert client.post(path, data={**FORM, "name": "Trip"}).location == "/login"
 
 
+ALEX, BEA, CAM = (row["id"] for row in DINNER["users"])
+
+
+def remove_path(user):
+    """The confirmation page for one member of Dinner."""
+    return f"/groups/{GROUP['id']}/members/{user}/remove"
+
+
+@pytest.fixture(name="context")
+def context_fixture():
+    """The group that the shared membership check returns."""
+    names = {row["id"]: row["username"] for row in DINNER["users"]}
+    with patch("web.group_pages.require_group") as require:
+        require.return_value = {**GROUP, "names": names}
+        yield require
+
+
+@pytest.mark.parametrize("user,links", [(ALEX, [BEA, CAM]), (BEA, [BEA])])
+def test_departure_links(client, api, user, links):
+    """The owner can remove others. Everyone else can only leave."""
+    sign_in(client, user_id=user)
+    api.return_value = reply(200, [GROUP])
+    page = client.get("/groups").text
+    shown = [who for who in (ALEX, BEA, CAM) if remove_path(who) in page]
+    assert shown == links and ("Leave group" in page) == (user != ALEX)
+
+
+@pytest.mark.parametrize(
+    "user,title", [(ALEX, "Remove bea from Dinner?"), (BEA, "Leave Dinner?")]
+)
+def test_departure(client, api, context, user, title):
+    """Opening the page changes nothing until the person confirms."""
+    sign_in(client, user_id=user)
+    page = client.get(remove_path(BEA))
+    assert page.status_code == 200 and title in page.text
+    assert client.post(remove_path(BEA)).status_code == 400
+    api.assert_not_called()
+    api.return_value = reply(204, None)
+    api.return_value.json.side_effect = requests.JSONDecodeError("", "", 0)
+    done = client.post(remove_path(BEA), data=FORM)
+    assert (done.status_code, done.location) == (303, "/groups")
+    assert api.call_args.args[0] == "DELETE"
+    path = f"/api/groups/{GROUP['id']}/members/{BEA}"
+    assert api.call_args.args[1].endswith(path)
+    context.assert_called_with(GROUP["id"])
+
+
+def test_departure_refusals(client, api, context):
+    """Point to Balances only when settling up would help."""
+    sign_in(client, user_id=BEA)
+    balances = f"/groups/{GROUP['id']}/balances"
+    for code, status, message, linked in (
+        ("unsettled_balance", 409, "You need a $0 balance", True),
+        ("pending_repayment", 409, "waiting for confirmation", True),
+        ("owner_cannot_leave", 409, "owner can’t leave", False),
+        ("group_conflict", 409, "Try again", False),
+        ("service_unavailable", 503, "Couldn’t confirm", False),
+    ):
+        api.return_value = reply(status, {"error": code})
+        response = client.post(remove_path(BEA), data=FORM)
+        assert response.status_code == status and message in response.text
+        assert (balances in response.text) == linked
+    api.reset_mock()
+    assert client.post(remove_path(CAM), data=FORM).status_code == 403
+    api.assert_not_called()
+    api.return_value = reply(401, {"error": "invalid_session"})
+    assert client.post(remove_path(BEA), data=FORM).location == "/login"
+    context.return_value["member_ids"] = [ALEX, BEA]
+    api.return_value = reply(200, [GROUP])
+    assert client.get(remove_path(CAM)).status_code == 404
+
+
 def test_outage_is_not_an_empty_list(client, api):
     """Never tell a member they have no groups when the API failed."""
     sign_in(client)

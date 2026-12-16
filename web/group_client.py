@@ -12,6 +12,7 @@ class GroupError(Exception):
     def __init__(self, status, code):
         super().__init__(code)
         self.status = status
+        self.code = code
 
 
 def _request(method, path, token, expected, data=None):
@@ -26,12 +27,12 @@ def _request(method, path, token, expected, data=None):
                 timeout=3,
                 allow_redirects=False,
             )
-            body = reply.json()
+            body = None if reply.status_code == 204 else reply.json()
     except requests.RequestException as error:
         raise GroupError(503, "service_unavailable") from error
     if reply.status_code == expected:
         return body
-    if reply.status_code in (400, 401, 403, 404) and isinstance(body, dict):
+    if reply.status_code in (400, 401, 403, 404, 409) and isinstance(body, dict):
         raise GroupError(reply.status_code, body.get("error", "invalid_response"))
     raise GroupError(503, "service_unavailable")
 
@@ -43,6 +44,10 @@ def _listable(group):
         and valid_id(group.get("id"))
         and all(isinstance(group.get(key), str) for key in ("name", "invite_code"))
         and isinstance(group.get("members"), list)
+        and all(
+            isinstance(member, dict) and valid_id(member.get("id"))
+            for member in group["members"]
+        )
     )
 
 
@@ -62,6 +67,11 @@ def create_group(token, name):
 def rename_group(token, group_id, name):
     """Rename a group that the signed-in member belongs to."""
     return _request("PATCH", f"/{group_id}", token, 200, {"name": name})
+
+
+def remove_member(token, group_id, user_id):
+    """Remove someone as the owner, or leave when the ID is the caller's own."""
+    _request("DELETE", f"/{group_id}/members/{user_id}", token, 204)
 
 
 def join_group(token, code):

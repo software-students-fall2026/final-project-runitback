@@ -6,6 +6,26 @@ MongoDB. For feature work see [API.md](API.md) and the
 in the combined environment below to check the example. Authentication and
 group features are still in development.
 
+## Insights endpoint
+
+
+The `GET /api/groups/{id}/insights` endpoint requires a Bearer session token and verifies group membership before returning spending data.
+
+The Insights dashboard is available at `/groups/{id}/insights` and includes:
+
+- Total group spending
+- Individual expense share
+- Amount paid by the current user
+- Largest expense
+- Spending over time
+- Spending by group member
+
+Use `month=YYYY-MM` for monthly insights, `year=YYYY` for yearly insights, or omit both for all-time results. Insights include saved expenses but exclude repayments.
+
+See [API.md](API.md) for the response format and filtering contract.
+
+The detailed metrics and dashboard have been implemented and tested using injected dependencies. Production authentication and full-stack integration remain pending.
+
 ## Start all three services
 
 From the repository root with Docker Compose installed and ports 5001 and

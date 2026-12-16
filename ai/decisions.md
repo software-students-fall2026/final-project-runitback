@@ -1,0 +1,120 @@
+# RunItBack decision log
+
+Dates use New York time. The planning summary below is retrospective.
+
+## December 12, 2026 — Brian's product decisions
+
+These choices describe the intended MVP. They do not establish what has been built.
+
+- **Shared bills on desktop and mobile.** Brian chose a recurring problem among
+  friends over an entertainment app. A single flow from entering a bill to
+  settling it demonstrates the database and deployed services. The first mockup
+  looked phone-only, so the design must work on larger screens too.
+- **Quick expense entry.** Default to the person entering the bill as payer and
+  divide it equally across the group. Show exclusions, exact amounts,
+  percentages and shares when someone changes the split. Showing all options
+  immediately made everyday bills harder to enter.
+- **Accounts and invitations.** Require a username, password and password
+  confirmation at signup. This keeps authentication within class material and
+  ties balances and permissions to individuals. Google and phone signup were
+  considered. Invite links and short codes work in existing chats without
+  collecting contact lists.
+- **Editing rights.** Members may rename the group. Only the creator may edit
+  or delete an expense. Only the group owner may remove members or delete the
+  group. This lets members correct names while protecting others' entries and access.
+- **Simplified balances.** Preserve the original bills and show net debts.
+  If Brian owes Mihir $20 and Mihir owes Theo $20, Brian can pay Theo directly.
+  This saves a transfer while keeping the expense history available for review.
+- **Repayments.** Record payments made elsewhere. A payer may mark money sent,
+  and a recipient may confirm directly. Only recipient confirmation changes
+  balances, once, so a payer cannot clear a debt alone. In the $60 pizza and
+  $30 cab example, Theo's $30 payment to Brian leaves spending at $90.
+- **Group Insights.** Brian restored charts for Month, Year and All time using
+  existing expenses. Categories added steps to entry. Dropping receipt photos,
+  payment links, requests and notifications kept the scope manageable.
+
+## December 12–13, 2026 — Brian's proposed team workflow
+
+Brian proposed concrete responsibilities instead of workload percentages.
+He offered to handle integration given his technical experience. The proposed
+owners were Brian for shared setup, expenses, splits and integration, Mihir
+for accounts and web deployment, Yash for groups and permissions, Theo for
+balances, repayments and API deployment, and Linh for Insights and the README.
+
+Shared examples would let teammates start in parallel while backend work was
+pending. Test accounts with groups, expenses with Insights, and balances with
+repayments. Start deployment workflows and documentation alongside features.
+
+### Architecture proposal awaiting team agreement
+
+A Flask/Jinja web app calling a separate Flask API with MongoDB and Docker
+Compose would follow class examples and let the team test and deploy each
+custom subsystem independently. The assignment requires MongoDB and at least
+two custom subsystems. The framework choices, API fields, schema, rounding
+rule, debt algorithm and foundation commit order remain open.
+
+## December 15, 2026 — Team track
+
+Brian confirmed that the whole team will follow the agentic variation.
+The original standard track required less recording. The agentic variation
+explicitly permits supervised implementation with evidence. Brian also
+considered a mixed team. One track gives everyone the same recording,
+supervision and review requirements and resolves the uncertainty about mixing tracks.
+
+## December 15, 2026 — Brian's Codex workflow
+
+Brian chose Codex because he has used OpenAI models since GPT-3 and prefers
+working with OpenAI over Anthropic, even though he rates Anthropic's models
+highly. He requested a short plan before implementation.
+Each teammate supervises their own work instead of having Brian run agents
+for the whole team. This keeps prompts, corrections and verification attributable
+to the person responsible. No team-wide choice of AI product was reported.
+
+Brian initially requested recording for one chat. A temporary watcher invoked
+the course script for that session, but it could not demonstrate that Codex
+ran the required hooks. Brian chose the official repository hooks instead and
+approved Stop and SessionEnd. The watcher was stopped and its files preserved.
+The next test on main recorded the completed reply with a Stop event under
+BrianDai22. A later verification session on `brian/agentic-setup` recorded
+a SessionEnd event at 9:42 p.m. New York time on December 15.
+
+## December 15, 2026 — Brian's repository permissions
+
+Brian chose to allow ordinary agent pushes instead of requiring a human for
+every push. Command rules alone can miss force options after a remote name.
+The pre-push hook checks the proposed history and rejects remote deletions
+and updates it cannot verify as fast-forwards. A pre-rebase hook backs up
+the Codex rules. Both hooks also apply to people using the repository hooks.
+
+The project defines a workspace profile with explicit denials for environment
+and credential files. Ignoring those files in Git alone would still let an
+agent read them. Keeping the profile local to this project leaves unrelated
+projects alone.
+
+## December 15, 2026 — Brian's decision to keep global Codex settings unchanged
+
+Brian chose to keep the RunItBack permission profile in the repository and
+leave his global Codex settings unchanged. He considered changing the global
+default to allow project profiles to take effect, but that could change
+permissions for other projects and disrupt ongoing work in other threads.
+
+The `runitback` profile blocked all seven dummy credential files when selected
+explicitly in a separate sandbox. The working thread used `:workspace` and
+could read all seven. We could not verify a way to switch just this thread
+to `runitback`. A fresh verification session also used `:workspace` and
+allowed all seven reads. Credential-file blocking remains unresolved.
+
+## December 15, 2026 — Brian's transcript privacy changes
+
+Brian authorized removing unrelated private context while preserving project
+evidence. He chose to disable memory use and generation for RunItBack because
+automatic memory injection had copied unrelated information into recordings.
+Changing global settings would affect other projects. The official recording
+hooks stay in place. The fresh verification session had no injected memory
+summary and both project memory settings resolved to false.
+
+The privacy check missed a shortened memory block that retained only the end
+marker. It now checks both markers and distinguishes previously masked values
+from new credential matches. Brian still reviews every outgoing version.
+The recorder can restore private text when it saves an existing session again,
+so each refreshed copy needs another review before staging.

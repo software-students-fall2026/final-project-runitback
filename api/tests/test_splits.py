@@ -42,6 +42,8 @@ def check_split(total, ids, expected, mode="equal", values=None):
     for order in permutations(ids):
         rows = calculate_split(total, list(order), mode, values)
         assert [row["user_id"] for row in rows] == sorted(ids)
+        # Numeric equality alone accepts floats and booleans as cents.
+        assert {type(row["amount_cents"]) for row in rows} == {int}
         assert sum(row["amount_cents"] for row in rows) == total
         assert {row["user_id"]: row["amount_cents"] for row in rows} == expected
 

@@ -1,0 +1,26 @@
+<section class="entry" aria-labelledby="new">
+  <h2 id="new">Add expense</h2>
+  {% if message %}<p role="alert">{{ message }}</p>{% endif %}
+  {% if locked %}<a href="{{ request.path }}">Reload history</a>{% endif %}
+  <form method="post">
+    <input type="hidden" name="key" value="{{ key }}">
+    <input type="hidden" name="signature" value="{{ signature }}">
+    <input type="hidden" name="expense_date" value="{{ request.form.get('expense_date','') }}">
+    <label for="amount">Amount (USD)</label>
+    <div class="money">
+      <span aria-hidden="true">$</span>
+      <input id="amount" name="amount" inputmode="decimal" placeholder="0.00"
+             value="{{ request.form.get('amount','') }}" required enterkeyhint="next"
+             {% if not locked and not (message and not request.form.get('description','').strip()) %}autofocus{% endif %}
+             {% if locked %}readonly{% endif %}>
+    </div>
+    <label for="description">Description</label>
+    <input id="description" name="description" placeholder="What was it for?"
+           value="{{ request.form.get('description','') }}" required enterkeyhint="done"
+           {% if not locked and message and not request.form.get('description','').strip() %}autofocus{% endif %}
+           {% if locked %}readonly{% endif %}>
+    <p>You paid · Everyone equally · Today</p>
+    <button type="submit" {% if locked %}disabled{% endif %}>Add expense</button>
+  </form>
+</section>
+<script src="{{ url_for('static', filename='expense_entry.js') }}" defer></script>

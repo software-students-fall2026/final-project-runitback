@@ -339,3 +339,23 @@ for every row, including zero shares, and excludes booleans.
 In isolated copies, skipping validation now fails 14 tests. Returning floats
 in just one mode fails two tests for equal splits and one each for exact,
 percentage and weighted splits. All 46 pass with the unchanged calculator.
+
+## December 16, 2026 — Brian's inline expense entry
+
+Brian approved entering the amount and description directly beside group
+history, then submitting with Enter or the button. A separate page and a
+confirmation step would slow down the common equal split. The web app
+converts decimal text to integer units and shows saved shares. The API
+still owns rounding and allocation. Only controlled tests register the
+pages until the account and group adapters are available.
+
+Brian requires duplicate protection. Disabling the submit button and
+redirecting after success cover repeat clicks and refresh. The web form
+also signs a random submission key against the session, group and member
+IDs so a changed group requires a fresh form. Validation errors keep the
+values and key. An uncertain outcome requires reloading history.
+
+Pending Brian's approval, the API needs to enforce one creation per key
+across workers. The existing API ignores the proposed Idempotency-Key
+header. Comparing amount and description would reject legitimate repeat
+purchases. Keep production entry disabled until enforcement is verified.

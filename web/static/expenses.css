@@ -24,3 +24,21 @@ ul { list-style: none; padding: 0; margin: 0; }
 .bill div { overflow-wrap: anywhere; }
 .bill div:last-child { text-align: right; flex-shrink: 0; max-width: 56%; }
 small { display: block; margin-top: 3px; font-size: .875rem; }
+.layout { display: grid; grid-template-columns: 2fr 3fr; align-items: start; gap: 24px; margin-bottom: 48px; }
+label { display: block; margin: 22px 0 6px; font-weight: 600; font-size: .9rem; }
+input, button, .money { font: inherit; color: inherit; width: 100%; padding: 12px; border: 1px solid #acbdb3; border-radius: 10px; }
+.money { display: flex; gap: 8px; align-items: center; font-size: 2rem; font-weight: 600; }
+.money span { color: #497561; }
+.money input { flex: 1; width: 0; padding: 0; border: 0; outline: none; }
+.money:focus-within, #description:focus, button:focus-visible { outline: 3px solid #3c8768; outline-offset: 2px; }
+.entry p { font-size: .875rem; margin: 18px 0; }
+[role="alert"] { color: #a3351e; }
+a { color: #145c44; }
+button { background: #185e49; color: white; border: 0; font-weight: 650; cursor: pointer; }
+button:hover { background: #104534; }
+button:disabled { background: #64786e; cursor: default; }
+@media (max-width: 760px) {
+  .layout { grid-template-columns: 1fr; gap: 16px; }
+  .group { margin: 22px 0 18px; }
+  label { margin-top: 14px; }
+}

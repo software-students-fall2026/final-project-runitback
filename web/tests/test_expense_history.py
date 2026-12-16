@@ -33,6 +33,7 @@ def group_context(group_id):
 def history_fixture():
     """Register the pages only on this test app."""
     app = create_app()
+    app.secret_key = "test-only"
     app.register_blueprint(create_expense_pages(group_context))
     with patch("web.expense_pages.list_expenses") as read:
         yield app.test_client(), read

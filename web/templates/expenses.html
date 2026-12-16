@@ -19,6 +19,7 @@
         <span>{{ group.member_ids|length }} {{ 'member' if group.member_ids|length == 1 else 'members' }}</span>
       </div>
       <div class="layout">
+        {% include "expense_entry.html" %}
         <section aria-labelledby="history">
           <h2 id="history">Expense history</h2>
           {% if expenses is none %}

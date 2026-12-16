@@ -11,7 +11,7 @@ from api.insights import (
     GroupAccessDenied,
     GroupNotFound,
     InvalidPeriod,
-    group_insights,
+    detailed_group_insights,
 )
 
 
@@ -65,7 +65,7 @@ def create_app(session_validator=None):
         if not ObjectId.is_valid(group_id):
             return {"error": "not_found"}, 404
         try:
-            return group_insights(
+            return detailed_group_insights(
                 app.extensions["mongo"],
                 ObjectId(group_id),
                 actor_id,

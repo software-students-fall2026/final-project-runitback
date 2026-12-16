@@ -1,6 +1,7 @@
 """HTTP tests for the Insights endpoint authorization boundary."""
 
 from bson import ObjectId
+from api.insights import detailed_group_insights
 
 from api.app import create_app
 from api.tests.test_insights_calculations import insight_database
@@ -18,7 +19,13 @@ def insights_client():
         {"_id": other_group, "member_ids": [ObjectId("000000000000000000000002")]},
     ]
     database["expenses"].documents = [
-        {"group_id": group, "expense_date": "2026-02-01", "amount_cents": 1000},
+        {
+            "group_id": group,
+            "expense_date": "2026-02-01",
+            "amount_cents": 1000,
+            "payer_id": ObjectId("000000000000000000000002"),
+            "allocations": [],
+        },
         {"group_id": other_group, "expense_date": "2026-02-01", "amount_cents": 999},
     ]
     app.extensions["mongo"] = database
@@ -34,7 +41,12 @@ def test_insights_endpoint_returns_published_fields_for_member():
     )
 
     assert response.status_code == 200
-    assert response.get_json() == {"total_cents": 1000, "expense_count": 1}
+    body = response.get_json()
+    assert body["total_cents"] == 1000
+    assert body["expense_count"] == 1
+    assert body["group_spending_cents"] == 1000
+    assert body["personal_share_cents"] == 0
+    assert body["amount_paid_cents"] == 0
 
 
 def test_insights_endpoint_rejects_bad_auth_and_cross_group_access():
@@ -80,3 +92,27 @@ def test_insights_endpoint_returns_client_errors_for_bad_path_and_filter():
 
     assert unknown.status_code == 404
     assert bad_filter.status_code == 400
+
+
+def test_insights_metrics_accept_string_actor_id():
+    """Personal metrics work when authentication returns a string ID."""
+
+    actor = ObjectId("000000000000000000000001")
+    group = ObjectId("000000000000000000000004")
+    database = insight_database()
+
+    database["groups"].documents = [{"_id": group, "member_ids": [actor]}]
+    database["expenses"].documents = [
+        {
+            "group_id": group,
+            "expense_date": "2026-02-01",
+            "amount_cents": 1000,
+            "payer_id": actor,
+            "allocations": [{"user_id": actor, "amount_cents": 1000}],
+        }
+    ]
+
+    result = detailed_group_insights(database, group, str(actor))
+
+    assert result["personal_share_cents"] == 1000
+    assert result["amount_paid_cents"] == 1000

@@ -225,3 +225,11 @@ Brian requested a clean installation check. Launching app.py inside its
 directory broke package-qualified imports in a nested feature example.
 Start both modules from the repository root to match Gunicorn and pytest.
 This avoids adding custom search paths to teammate environments.
+
+### December 16, 2026 — Suspected prompt injection
+
+While preparing my third Insights PR, Codex flagged
+instructions-agentic.md as potentially containing
+agent-directed instructions. I stopped the session
+and preserved the existing work and transcripts.
+No security safeguards or hooks were disabled.

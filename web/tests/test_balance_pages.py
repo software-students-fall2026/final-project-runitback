@@ -105,7 +105,9 @@ def _host(actor=THEO):
 
 
 def _csrf(page, count=1):
-    forms = re.findall(r'<form method="post">(.*?)</form>', page.text, re.S)
+    forms = re.findall(
+        r'<form\b[^>]*\bmethod="post"[^>]*>(.*?)</form>', page.text, re.S
+    )
     assert len(forms) == count
     tokens = [re.findall(r'name="csrf_token" value="([^"]+)"', form) for form in forms]
     assert len(tokens[0]) == 1 and all(item == tokens[0] for item in tokens)
@@ -143,7 +145,7 @@ def test_protected_read(http):
 
     with template_rendered.connected_to(capture, client.application):
         page = client.get(f"{URL}?user_id={BRIAN}")
-    assert page.status_code == 200 and "You owe" in page.text
+    assert page.status_code == 200 and '<b class="debt">−$' in page.text
     assert set(captured[0]) == {"id", "name", "user_id", "member_ids", "names"}
     assert SESSIONS[THEO] not in page.text and "dummy-invitation" not in page.text
     loader.assert_called_once_with(DINNER)
@@ -261,7 +263,7 @@ def test_review_back_then_send(http):
     )
     assert loader.call_args_list == [call(DINNER)] * 5
     after = client.get(saved.location)
-    assert 'class="total">$30.00' in after.text and "$9.99" in after.text
+    assert '<b class="debt">−$30.00</b>' in after.text and "$9.99" in after.text
 
 
 def test_receipt_by_id(http):
@@ -288,7 +290,7 @@ def test_receipt_by_id(http):
     )
     assert saved.status_code == 303
     after = client.get(URL)
-    assert 'class="total">$20.00' in after.text and "Confirmed" in after.text
+    assert '<b class="credit">+$20.00</b>' in after.text and "Confirmed" in after.text
     assert "Incoming · Pending" not in after.text
 
 

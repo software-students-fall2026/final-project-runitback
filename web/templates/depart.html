@@ -3,17 +3,19 @@
 {% set title = "Leave " ~ group.name if leaving else "Remove " ~ group.names[user_id] ~ " from " ~ group.name %}
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
-  <h1>{{ title }}?</h1>
-  {% if error %}
-    <p class="error" role="alert">{{ error }}
-      {% if unsettled %}<a href="{{ url_for('balance_pages.balances', group_id=group.id) }}">Open balances</a>{% endif %}</p>
-  {% endif %}
-  <p>Past bills stay in the group’s history.
-    {% if leaving %}You’ll need an invite to come back.
-    {% else %}They’ll lose access, and the group will get a new invite code.{% endif %}</p>
-  <form method="post" class="row">
-    <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
-    <button type="submit" class="danger">{{ "Leave group" if leaving else "Remove member" }}</button>
-    <a class="cancel" href="{{ url_for('group_pages.groups') }}">Cancel</a>
-  </form>
+  <section class="group-confirmation">
+    <h1>{{ title }}?</h1>
+    {% if error %}
+      <p class="error" role="alert">{{ error }}
+        {% if unsettled %}<a href="{{ url_for('balance_pages.balances', group_id=group.id) }}">Open balances</a>{% endif %}</p>
+    {% endif %}
+    <p>Past bills stay in the group’s history.
+      {% if leaving %}You’ll need an invite to come back.
+      {% else %}They’ll lose access, and the group will get a new invite code.{% endif %}</p>
+    <form method="post" class="row">
+      <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
+      <button type="submit" class="danger">{{ "Leave group" if leaving else "Remove member" }}</button>
+      <a class="cancel" href="{{ url_for('group_pages.groups') }}">Cancel</a>
+    </form>
+  </section>
 {% endblock %}

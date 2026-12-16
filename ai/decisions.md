@@ -748,3 +748,14 @@ disposable copy. Both runs cleaned up their resources. A separate test
 with a temporary volume preserved a sample record. The workflow itself
 uses temporary in-memory storage to test reconnection. The GitHub-hosted
 runner, checkout and Python setup actions still need verification.
+
+## December 16, 2026 — Brian's UI integration
+
+Brian chose the finalized desktop and mobile layout for the existing Flask
+app. The prototype kept its own groups and balances. The integrated UI uses
+the signed-in groups page for the switcher and member dialog, and the
+balances page for the expense summary. This adds one read on group pages
+and a second on expense history. It keeps permission checks and financial
+calculations in their existing services and avoids adding API endpoints.
+The forms still submit through the existing routes. The shared calendar
+enhances the native date and period fields when dialogs are supported.

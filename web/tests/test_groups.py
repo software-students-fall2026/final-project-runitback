@@ -351,3 +351,18 @@ def test_sign_in_required(client, api):
     for path in ("/groups", "/invite/resume"):
         assert client.post(path, data=JOIN).location == "/login"
     assert pending(client) == CODE
+
+
+@pytest.mark.parametrize("is_owner", [True, False])
+def test_members_dialog_links(client, api, is_owner):
+    """Use real invite and removal URLs with the current member's permissions."""
+    other = next(user for user in GROUP["members"] if user["id"] != GROUP["owner_id"])
+    sign_in(client, user_id=GROUP["owner_id"] if is_owner else other["id"])
+    api.return_value = reply(200, [GROUP])
+    page = client.get("/groups").text
+    members = re.search(r'<dialog id="manage-.*?</dialog>', page, re.S).group()
+    assert f'data-copy-invite="http://localhost/invite/{CODE}"' in members
+    assert (f'data-confirm-member="{other["username"]}"' in members) is is_owner
+    if is_owner:
+        assert f'href="/groups/{GROUP["id"]}/members/{other["id"]}/remove"' in members
+        assert 'name="csrf_token" value="form"' in members

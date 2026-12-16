@@ -1,15 +1,18 @@
 <header class="site-header">
   <div>
-    {% if group_navigation %}<a class="site-brand" href="{{ url_for('index') }}">{% else %}<span class="site-brand">{% endif %}
-      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
-        <rect width="32" height="32" rx="10" fill="#185e49"/>
-        <path d="M13 8l-5 5 5 5m-5-5h11a5 5 0 0 1 0 10h-7" stroke="#cefa93" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>RunItBack
+    {% if group_navigation %}<a class="site-brand" href="{{ url_for('group_pages.groups') }}">{% else %}<span class="site-brand">{% endif %}
+      {% include "brand_icon.html" %}RunItBack
     {% if group_navigation %}</a>{% else %}</span>{% endif %}
     {% if group_navigation and session.user_id %}
       <nav aria-label="Main">
-        <a href="{{ url_for('group_pages.groups') }}">Groups</a>
-        <a href="{{ url_for('auth.account') }}">Account</a>
+        {% set username = group.names.get(session.user_id) if group and group.names else none %}
+        <a href="{{ url_for('auth.account') }}" aria-label="Account" title="Account">
+          {% if username %}{{ username[0]|upper }}{% else %}
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <circle cx="12" cy="7" r="4"/><path d="M3 22a9 8 0 0 1 18 0"/>
+            </svg>
+          {% endif %}
+        </a>
       </nav>
     {% endif %}
   </div>

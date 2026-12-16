@@ -1,0 +1,64 @@
+body .dashboard {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+body .dashboard > :is(.tabRow, .state) {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 850px) {
+  body main.dashboard {
+    grid-template-columns: minmax(0, 1fr) minmax(330px, 390px);
+  }
+}
+
+body .dashboard .charts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+body .dashboard .trend {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  min-height: 156px;
+  margin-top: 28px;
+}
+
+body .dashboard .trend li {
+  display: grid;
+  grid-template-rows: minmax(0, auto) 120px minmax(2.6em, auto);
+  align-items: end;
+  justify-items: center;
+  min-width: 0;
+  text-align: center;
+}
+
+body .dashboard .trend li > span { grid-row: 3; align-self: start; }
+body .dashboard .trend li > i { grid-row: 2; }
+body .dashboard .trend li > strong { grid-row: 1; }
+
+body .dashboard .byPerson li {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, auto);
+}
+
+body .dashboard .trend-list li {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, auto);
+}
+
+body .dashboard .byPerson strong { text-align: right; }
+body .dashboard .byPerson meter { width: 100%; }
+
+@media (max-width: 849px) {
+  body .dashboard .charts { grid-template-columns: minmax(0, 1fr); }
+  body .dashboard .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body .dashboard .metrics article:first-child,
+  body .dashboard .metrics article:last-child { grid-column: 1 / -1; }
+}
+
+@media (max-width: 380px) {
+  body .dashboard .byPerson li { gap: 6px; }
+  body .dashboard .trend { gap: 8px; }
+}

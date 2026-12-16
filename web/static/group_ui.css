@@ -1,0 +1,264 @@
+.group-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.groups-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.groups-heading h1 { margin: 0; }
+
+.groups-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 22px;
+}
+
+body main.wrap article.group-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  padding: 24px;
+  border: 1px solid #e0e6ef;
+  border-radius: 22px;
+  background: white;
+}
+
+.group-card-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  margin-bottom: 14px;
+}
+
+.group-card-title h2 {
+  margin: 0;
+  font-size: 23px;
+  overflow-wrap: anywhere;
+}
+
+.group-card-title h2 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.group-card-title h2 a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 22px;
+}
+
+.group-card-title h2 a:hover { color: #005ecb; }
+.group-card-title h2 a:hover::after { box-shadow: inset 0 0 0 1px #89bfff; }
+.group-card-title h2 a:focus-visible::after { outline: 3px solid #008cff; }
+
+.group-card-title :is(button, details, form),
+.group-card-actions > * {
+  position: relative;
+  z-index: 1;
+}
+
+.group-card-title .rename-fallback { margin: 0; }
+
+.group-rename-form {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+
+.group-rename-form input {
+  width: 0;
+  min-width: 0;
+  flex: 1;
+  padding: 6px 4px;
+  border: 0;
+  border-bottom: 2px solid #005ecb;
+  border-radius: 0;
+  font: inherit;
+  font-size: 19px;
+}
+
+.group-card li { overflow-wrap: anywhere; }
+
+body .group-card .members .face-1,
+body .member-roster .face-1 { background: #ffe3ca; color: #733911; }
+
+body .group-card .members .face-2,
+body .member-roster .face-2 { background: #ecdeff; color: #57298b; }
+
+body .group-card .members .face-3,
+body .member-roster .face-3 { background: #d3f3f1; color: #085d59; }
+
+.group-card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid #e6eaf2;
+}
+
+body :is(button, a).group-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #f0f5ff;
+  color: #0056bd;
+  font: inherit;
+  font-size: 24px;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+body :is(button, a).group-icon:hover { background: #ddecff; }
+body .group-icon.group-manage { margin-left: auto; }
+
+body button.group-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 24px;
+  background: #edf4ff;
+  color: #0056bd;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+body button.group-secondary:hover { background: #ddecff; }
+body button.group-code { border: 1px solid #dce2ed; background: white; color: #22334c; }
+
+body .new-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 166px;
+  padding: 20px;
+  border: 2px dashed #b4cdee;
+  border-radius: 22px;
+  background: #f7faff;
+  color: #0056b9;
+  font: inherit;
+  cursor: pointer;
+}
+
+body .new-group:hover { background: #eaf4ff; border-color: #408bea; }
+.new-group svg { box-sizing: content-box; padding: 9px; border-radius: 50%; background: #e1eeff; }
+.groups-grid > .new-group:only-child { grid-column: 1 / -1; }
+.group-fallback { margin: 24px 0; }
+.manage-fallback { display: flex; flex-wrap: wrap; gap: 12px; }
+
+body dialog.group-dialog {
+  max-width: 420px;
+  width: calc(100% - 32px);
+  max-height: calc(100% - 32px);
+  padding: 22px;
+}
+
+body .group-dialog .dialogHead {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 14px;
+}
+
+body .group-dialog .dialogHead h2 { margin: 0; }
+body .group-dialog .dialogHead button:last-child { grid-column: -2; }
+body .group-dialog .dialogHead .copyLink { grid-column: 2; }
+
+.group-dialog .member-roster { margin: 0; padding: 0; list-style: none; }
+.group-dialog .personRow { margin: 0 0 12px; }
+.group-dialog .member-name { min-width: 0; overflow-wrap: anywhere; }
+.group-dialog .personRow .group-icon { margin-left: auto; }
+body .group-icon.remove-member,
+body .group-danger { background: #fff1f1; color: #a51c31; }
+body .group-icon.remove-member:hover,
+body .group-danger:hover { background: #ffe1e3; }
+
+.group-danger {
+  display: inline-block;
+  padding: 10px 16px;
+  border-radius: 20px;
+  text-decoration: none;
+}
+
+.form-dialog form,
+.group-fallback form {
+  display: grid;
+  gap: 8px;
+}
+
+.form-dialog form label,
+.group-fallback label { margin: 0; }
+
+.form-dialog form button[type="submit"],
+.group-fallback button[type="submit"] { margin-top: 6px; }
+
+.copy-status:not(:empty):not(.group-sr) { display: block; width: 100%; }
+.copy-status input { display: block; width: 100%; margin-top: 6px; }
+body button[data-copy-invite].copied { background: #def7eb; color: #086844; }
+button[data-copy-invite].copied svg { display: none; }
+button[data-copy-invite].copied::before { content: "✓"; font-size: 18px; line-height: 1; }
+
+.group-card [hidden],
+.group-dialog [hidden],
+.groups-heading [hidden],
+.groups-grid [hidden] { display: none !important; }
+
+.account-groups { margin: 0 0 12px; }
+
+@media (max-width: 760px) {
+  .groups-grid { grid-template-columns: 1fr; gap: 16px; }
+  .groups-heading { margin-bottom: 16px; }
+  body main.wrap article.group-card { padding: 16px; }
+  .group-card-title h2 { font-size: 21px; }
+}
+
+.group-confirmation {
+  max-width: 520px;
+  margin: 0 auto;
+}
+.group-confirmation h1 { overflow-wrap: anywhere; }
+.group-confirmation > a.cancel { width: max-content; }
+.group-confirmation .row { align-items: stretch; }
+.group-confirmation .row :is(button, .cancel) { margin: 0; }
+.group-confirmation .row .cancel { padding: 14px 18px; }
+.group-confirmation button { min-height: 44px; }
+.group-confirmation code { padding: 4px 8px; border-radius: 8px; background: #edf4ff; }

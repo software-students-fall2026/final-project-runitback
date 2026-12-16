@@ -1,7 +1,22 @@
 {% if group and group.id and group_navigation %}
-<nav class="group-links" aria-label="{{ group.name }}">
-  <a href="{{ url_for('expense_pages.history', group_id=group.id) }}">Expenses</a>
-  <a href="{{ url_for('balance_pages.balances', group_id=group.id) }}">Balances</a>
-  <a href="{{ url_for('group_pages.insights', group_id=group.id) }}">Insights</a>
-</nav>
+  {% set current = 'balances' if request.blueprint == 'balance_pages' else 'insights' if request.endpoint == 'group_pages.insights' else 'expenses' %}
+  {% set groups_url = url_for('group_pages.groups') %}
+  <div class="tabRow">
+    <nav class="group-links" aria-label="{{ group.name }}">
+      {% for tab, endpoint in [('expenses', 'expense_pages.history'), ('balances', 'balance_pages.balances'), ('insights', 'group_pages.insights')] %}
+        <a href="{{ url_for(endpoint, group_id=group.id) }}"{% if tab == current %} class="active" aria-current="page"{% endif %}>{{ tab|capitalize }}</a>
+      {% endfor %}
+    </nav>
+  </div>
+  <div class="group" data-current-group="{{ group.id }}" data-current-tab="{{ current }}">
+    <h1>{{ group.name }}</h1>
+    {% if group.member_ids %}
+      {% set count = group.member_ids|length %}
+      <a class="memberCount" href="{{ groups_url }}" title="View members" aria-label="View {{ count }} {{ 'member' if count == 1 else 'members' }}">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <path d="M8 11a4 4 0 1 0 0-8 4 4 0 1 0 0 8M1 21v-2a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v2M16 4a4 4 0 0 1 0 7M18 14a6 6 0 0 1 5 6"/>
+        </svg>{{ count }}
+      </a>
+    {% endif %}
+  </div>
 {% endif %}

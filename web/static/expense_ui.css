@@ -1,0 +1,277 @@
+.expense-page {
+  padding-bottom: 40px;
+}
+
+.expense-page .expense-feed:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: 24px;
+}
+
+.expense-feed:not(:has(.expense-overview)) .expense-activity {
+  grid-column: 1 / -1;
+}
+
+.expense-page :is(.expense-editor, .expense-activity) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.expense-page :is(.expense-editor, .expense-activity) h2 {
+  font-size: clamp(1.35rem, 2.5vw, 1.6rem);
+}
+
+/* Reserve the balance height during the authenticated read. */
+[data-expense-balance-url]:empty:not([hidden]) {
+  min-height: calc(86px + clamp(37.4px, 4.4vw, 48.4px));
+}
+
+.expense-overview:empty {
+  display: none;
+}
+
+.expense-page .expense-add,
+.expense-page .expense-submit button[type="submit"] {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: 50px;
+  padding: 12px 18px;
+  border-radius: 99px;
+  background: #005ecb;
+  color: #fff;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.expense-page .expense-submit button:disabled {
+  background: #f0f2f6;
+  color: #526783;
+  cursor: default;
+}
+
+.expense-page .expense-add:hover,
+.expense-page .expense-submit button:not(:disabled):hover {
+  background: #004fa8;
+  color: #fff;
+}
+
+.expense-page .date {
+  margin-top: 20px;
+  border: 0;
+  padding: 0;
+}
+
+.expense-page .expense-avatar {
+  display: inline-grid;
+  flex: 0 0 38px;
+  height: 38px;
+  place-items: center;
+  color: #124376;
+  background: #d6ebff;
+  border-radius: 50%;
+  font-size: .95rem;
+}
+
+.expense-page .expense:nth-child(4n+2) .expense-avatar {
+  background: #ffe3ca;
+  color: #733911;
+}
+
+.expense-page .expense:nth-child(4n+3) .expense-avatar {
+  background: #ecdeff;
+  color: #57298b;
+}
+
+.expense-page .expense:nth-child(4n+4) .expense-avatar {
+  background: #d3f3f1;
+  color: #085d59;
+}
+
+.expense-page .bill {
+  gap: 10px;
+}
+
+.expense-page .bill > div:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+
+.expense-page .breakdown h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.expense-page .breakdown a.edit {
+  display: grid;
+  place-items: center;
+  flex: 0 0 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  color: #0051ad;
+  background: #eaf4ff;
+}
+
+.expense-page .expense-fields .money {
+  padding: 0;
+  margin: 0 0 12px;
+  border: 0;
+  background: transparent;
+  font-size: clamp(2rem, 5vw, 2.85rem);
+  letter-spacing: -.04em;
+}
+
+.expense-page .money input {
+  background: transparent;
+}
+
+.expense-page .expense-metadata {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 12px;
+}
+
+.expense-page :is(.expense-metadata select, .expense-metadata input, #description) {
+  min-width: 0;
+  min-height: 48px;
+  border-radius: 12px;
+}
+
+.expense-page .modes:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: #f3f5f8;
+}
+
+.expense-page .modes button {
+  padding: 8px 4px;
+  min-height: 40px;
+  background: transparent;
+  color: #005ecb;
+  border-radius: 10px;
+}
+
+.expense-page .modes button[aria-pressed="true"] {
+  background: #005ecb;
+  color: white;
+}
+
+.expense-page .modes button:hover:not([aria-pressed="true"], :disabled) {
+  background: #e4f1ff;
+}
+
+.expense-page .portion {
+  flex: 0 1 auto;
+  width: min(120px, 43%);
+}
+
+.expense-page .portion[hidden],
+.expense-page .split-unit[hidden],
+.expense-page .allocation[hidden] {
+  display: none;
+}
+
+.expense-page .portion.stepper:not([hidden]) {
+  display: grid;
+  grid-template-columns: 32px minmax(24px, 1fr) 32px;
+  width: min(122px, 42%);
+  min-width: 88px;
+  gap: 0;
+  border-radius: 12px;
+  background: #f1f6fd;
+}
+
+.expense-page .stepper :is(button, input) {
+  padding: 0;
+  min-height: 38px;
+  border: 0;
+  background: transparent;
+  text-align: center;
+}
+
+.expense-page .stepper button {
+  color: #005ecb;
+  font-size: 1.25rem;
+}
+
+.expense-page .stepper button:disabled {
+  color: #637a98;
+}
+
+.expense-page .stepper button:not(:disabled):hover {
+  background: #d6e9ff;
+}
+
+.expense-page .allocation {
+  min-width: 54px;
+  text-align: end;
+  font-size: .9rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.expense-page .split-total progress {
+  display: block;
+  width: 100%;
+  height: 10px;
+  accent-color: #005ecb;
+}
+
+.expense-page .expense-submit {
+  margin-top: 16px;
+}
+
+.expense-page :is(a, button):focus-visible {
+  outline: 2px solid #005ecb;
+  outline-offset: 2px;
+}
+
+@media (min-width: 900px) {
+  .expense-page .expense-editor form {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 12px 36px;
+    align-items: start;
+  }
+
+  .expense-page .expense-editor form > * {
+    grid-column: 1;
+  }
+
+  .expense-page .expense-editor form > .split-details {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .expense-page .expense-feed:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .expense-page .expense-avatar {
+    flex-basis: 34px;
+    height: 34px;
+  }
+}
+
+.expense-page .expense-metadata > div { min-width: 0; }
+.expense-page .expense-metadata .chooseDay { width: 100%; }
+.expense-page .expense-submit { display: grid; gap: 10px; }
+.expense-page .expense-submit .cancel { margin: 0; }
+@media (max-width: 760px) {
+  .expense-page .expense-submit { padding-bottom: 26px; }
+  .expense-page .modes button { font-size: 14px; }
+  .expense-page .expense-editor input { font-size: 16px; }
+  .expense-page .expense-editor .money input { font-size: inherit; }
+}

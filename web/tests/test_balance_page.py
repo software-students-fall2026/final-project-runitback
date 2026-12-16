@@ -43,26 +43,23 @@ def _save(client, key, **extra):
 
 
 @pytest.mark.parametrize(
-    "scenario, label, pending, action",
+    "scenario, signed_balance, pending, action",
     [
-        ("theo", "You owe", "Outgoing", "Who did you pay?"),
-        ("brian", "You're owed", "Incoming", "Who paid you?"),
+        ("theo", "−$30.00", "Outgoing", "Who did you pay?"),
+        ("brian", "+$30.00", "Incoming", "Who paid you?"),
     ],
 )
-def test_partial_balance(scenario, label, pending, action):
+def test_partial_balance(scenario, signed_balance, pending, action):
     """Pending affects availability but never the displayed official balance."""
     client = create_app(scenario).test_client()
     page = client.get(f"/?user_id={MIHIR}")
     html = unescape(page.text)
     assert page.status_code == 200
-    assert f"{label}</h2>" in html and 'class="total">$30.00' in html
+    assert "Your balance</h2>" in html and f">{signed_balance}</b>" in html
+    assert ('class="hero negative"' in html) == (scenario == "theo")
     assert f"{pending} · Pending</strong>" in html
     assert "Available to record</span><strong>$20.00" in html
     assert "$10.00" in html and action in html
-    assert (
-        "Venmo, Zelle, other payment apps, or cash" in html
-        and "RunItBack only records" in html
-    )
     assert "Confirm receipt" not in html and "Mark as sent" not in html
     assert ('value="receipt"' in html) == (scenario == "brian")
     assert 'name="viewport"' in html and 'for="amount"' in html
@@ -94,7 +91,7 @@ def test_edit_then_record_partial_payment():
     ]
     page = client.get(saved.location)
     assert "Payment recorded" in page.text
-    assert 'class="total">$30.00' in page.text and "$9.99" in page.text
+    assert '<b class="debt">−$30.00</b>' in page.text and "$9.99" in page.text
     assert _save(client, key).status_code == 409
 
 
@@ -115,7 +112,7 @@ def test_recipient_records_a_different_payment():
     )
     page = client.get("/")
     assert "Incoming · Pending" in page.text
-    assert 'class="total">$10.01' in page.text and "$0.01" in page.text
+    assert '<b class="credit">+$10.01</b>' in page.text and "$0.01" in page.text
     assert "Confirmed" in page.text
 
 
@@ -237,7 +234,9 @@ def test_confirm_saved_receipt(cents):
     assert f"Amount</dt><dd>{dollars(cents)}" in review.text
     assert 'datetime="2026-12-16T01:00:00Z"' in review.text
     if cents == 1000:
-        assert "You’ll still be owed $20.00" in review.text
+        assert (
+            "After confirmation" in review.text and ">+$20.00</strong>" in review.text
+        )
     assert "Confirm receipt" in review.text and ">Back<" in review.text
     assert 'name="amount"' not in review.text
     assert data.net == {BRIAN: 3000, MIHIR: 0, THEO: -3000}
@@ -273,7 +272,9 @@ def test_review_one_of_two_receipts_then_back():
 def test_settled_empty_and_no_history():
     """No row, a zero balance and a new group with no payments are distinct."""
     page = create_app("mihir").test_client().get("/")
-    assert "Settled</h2>" in page.text and "Theo to Brian" in page.text
+    assert "Settled</b>" in page.text
+    history = page.text.split('id="history"', 1)[1]
+    assert "<strong>Theo " in history and " Brian</strong>" in history
     assert "<form" not in page.text
     empty = create_app("empty").test_client().get("/")
     assert "No balances yet" in empty.text and "$0.00" not in empty.text
@@ -299,7 +300,8 @@ def test_reserve_across_other_members(monkeypatch, reserved, limit):
     client = create_app(api=data).test_client()
     page = client.get("/")
     assert page.text.count('name="member"') == 2
-    assert f"Up to {dollars(limit)}" in page.text
+    assert f"Up to </span>{dollars(limit)}" in page.text
+    assert f'data-limit="{limit // 100}.{limit % 100:02d}"' in page.text
     bad = client.post("/", data=_review(amount=str(limit // 100) + ".01"))
     assert bad.status_code == 400 and f"up to {dollars(limit)}" in bad.text
     key = _key(client.post("/", data=_review(amount=str(limit // 100))))

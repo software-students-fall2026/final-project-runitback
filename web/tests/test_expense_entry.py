@@ -35,6 +35,18 @@ def entry_fixture():
         yield client, write, form, group
 
 
+def test_add_expense_from_activity(entry):
+    """The add link opens the existing signed form without JavaScript."""
+    client, _, _form, _group = entry
+    history = client.get(URL).text
+    assert f'href="{URL}?add=1"' in history
+    assert re.search(r'class="entry expense-editor"[^>]*hidden', history)
+    adding = client.get(f"{URL}?add=1").text
+    assert not re.search(r'class="entry expense-editor"[^>]*hidden', adding)
+    assert re.search(r'class="expense-feed"[^>]*hidden', adding)
+    assert 'name="signature" value="' in adding
+
+
 def test_submit(entry):
     """A refresh after success reads history without another write."""
     client, write, form, _ = entry

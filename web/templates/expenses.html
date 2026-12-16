@@ -1,105 +1,123 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ group.name }} expenses · RunItBack</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='expenses.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='group_nav.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='site_header.css') }}">
-  </head>
-  <body>
-    {% include "site_header.html" %}
-    <main class="wrap">
-      {% include "group_nav.html" %}
-      <div class="group">
-        <h1>{{ group.name }}</h1>
-        <span>{{ group.member_ids|length }} {{ 'member' if group.member_ids|length == 1 else 'members' }}</span>
-      </div>
-      {% if receipt %}
-        <form class="receipt" method="post" action="{{ url_for('.remove',action='undo',group_id=group.id,expense_id=receipt.id) }}">
-          <input type="hidden" name="csrf_token" value="{{ session.get('csrf_token', '') }}">
-          <span role="status">{{ receipt.description }} added · {{ receipt.amount|dollars }}</span>
-          <input type="hidden" name="expected_version" value="{{ receipt.version }}">
-          <input type="hidden" name="signature" value="{{ receipt.signature }}">
-          <button type="submit">Undo</button>
-        </form>
-      {% endif %}
-      <div class="layout">
-        {% if request.endpoint == 'expense_pages.remove' %}
-          <section>
-            <h2>Check expense history</h2>
-            <p role="alert">{{ message }}</p>
-            <a href="{{ url_for('.history',group_id=group.id) }}">Reload history</a>
-          </section>
-        {% else %}
-          {% include "expense_entry.html" %}
+{% extends "workspace.html" %}
+{% set page_style = "expenses.css" %}
+{% set main_class = "wrap expense-page" %}
+{% block title %}{{ group.name }} expenses{% endblock %}
+{% block before_ui %}
+  <script src="{{ url_for('static', filename='expense_entry.js') }}" defer></script>
+{% endblock %}
+{% block assets %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='expense_ui.css') }}">
+{% endblock %}
+{% block content %}
+  {% if not group_navigation %}<h1>{{ group.name }}</h1>{% endif %}
+  {% set remove_failed = request.endpoint == 'expense_pages.remove' %}
+  {% set show_entry = editing or message or request.method == 'POST' or request.args.get('add') == '1' %}
+  {% if receipt %}
+    <form class="receipt" method="post" action="{{ url_for('.remove',action='undo',group_id=group.id,expense_id=receipt.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ session.get('csrf_token', '') }}">
+      <span role="status">{{ receipt.description }} added · {{ receipt.amount|dollars }}</span>
+      <input type="hidden" name="expected_version" value="{{ receipt.version }}">
+      <input type="hidden" name="signature" value="{{ receipt.signature }}">
+      <button type="submit">Undo</button>
+    </form>
+  {% endif %}
+  {% if remove_failed %}
+    <section class="expense-error">
+      <h2>Check expense history</h2>
+      <p role="alert">{{ message }}</p>
+      <a href="{{ url_for('.history',group_id=group.id) }}">Reload history</a>
+    </section>
+  {% else %}
+    {% include "expense_entry.html" %}
+  {% endif %}
+  <div class="expense-feed" {% if show_entry and not remove_failed %}hidden{% endif %}>
+    {% if not remove_failed %}
+      <div class="expense-overview">
+        {% if group_navigation %}
+          <div data-expense-balance-url="{{ url_for('balance_pages.balances', group_id=group.id) }}"></div>
         {% endif %}
-        <section aria-labelledby="history">
-          <h2 id="history">Expense history</h2>
-          {% if expenses is none %}
-            <p role="alert">Couldn’t load expenses. Check your access and reload.</p>
-          {% elif not expenses %}
-            <p>No expenses yet. Your first bill will appear here.</p>
-          {% else %}
-            <ul>
-              {% for bill in expenses %}
-                {% if loop.changed(bill.expense_date) %}
-                  <li class="date"><time datetime="{{ bill.expense_date }}">{{ bill.expense_date }}</time></li>
-                {% endif %}
-                <li class="expense" id="bill-{{ bill.id }}">
-                  <details>
-                    <summary class="bill">
-                        <div>
-                          <strong>{{ bill.description }}</strong>
-                          <small>{{ 'You' if bill.payer_id == group.user_id else group.names.get(bill.payer_id, 'Former member') }} paid</small>
-                        </div>
-                        <div>
-                          <strong>{{ bill.amount_cents|dollars }}</strong>
-                          <small>
-                            {% for allocation in bill.allocations if allocation.user_id == group.user_id %}
-                              Your share {{ allocation.amount_cents|dollars }}
-                            {% else %}
-                              Not included
-                            {% endfor %}
-                          </small>
-                        </div>
-                    </summary>
-                    <div class="breakdown">
-                      <h3>{{ {'equal':'Equal split', 'exact':'Exact amounts', 'percentage':'Percentages', 'shares':'Shares'}[bill.split_type] }}</h3>
-                      <dl>
-                        {% for share in bill.allocations %}
-                          <div>
-                            <dt>{{ 'You' if share.user_id == group.user_id else group.names.get(share.user_id, 'Former member') }}</dt>
-                            <dd>{{ share.amount_cents|dollars }}</dd>
-                          </div>
-                        {% endfor %}
-                      </dl>
-                      {% if can_edit(group, bill) %}
-                        <a class="edit" href="{{ url_for('.history',group_id=group.id,expense_id=bill.id) }}">Edit expense</a>
-                        {% if not editing and not locked %}
-                          <details class="delete">
-                            <summary><span>Delete expense</span><span>Cancel deletion</span></summary>
-                            <form method="post" action="{{ url_for('.remove',action='delete',group_id=group.id,expense_id=bill.id) }}">
-                              <input type="hidden" name="csrf_token" value="{{ session.get('csrf_token', '') }}">
-                              <p>Delete <strong>{{ bill.description }}</strong> · {{ bill.amount_cents|dollars }} · <time>{{ bill.expense_date }}</time>? This can’t be undone.</p>
-                              <input type="hidden" name="expected_version" value="{{ bill.version }}">
-                              <input type="hidden" name="signature" value="{{ sign(group, bill.version|string, 'delete:' ~ bill.id) }}">
-                              <button type="submit">Confirm deletion</button>
-                            </form>
-                          </details>
-                        {% endif %}
-                      {% else %}
-                        <small>Read-only</small>
-                      {% endif %}
-                    </div>
-                  </details>
-                </li>
-              {% endfor %}
-            </ul>
-          {% endif %}
-        </section>
+        {% if not locked %}
+          <a class="expense-add" href="{{ url_for('.history', group_id=group.id, add=1) }}">
+            <span aria-hidden="true">＋</span> Add expense
+          </a>
+        {% endif %}
       </div>
-    </main>
-  </body>
-</html>
+    {% endif %}
+    <section class="expense-activity" aria-labelledby="history">
+      <h2 id="history">Activity</h2>
+      {% if expenses is none %}
+        <p role="alert">Couldn’t load expenses. Check your access and reload.</p>
+      {% elif not expenses %}
+        <p>No expenses yet.</p>
+      {% else %}
+        <ul>
+          {% for bill in expenses %}
+            {% if loop.changed(bill.expense_date) %}
+              <li class="date"><time datetime="{{ bill.expense_date }}">{{ bill.expense_date }}</time></li>
+            {% endif %}
+            <li class="expense" id="bill-{{ bill.id }}">
+              <details>
+                {% set payer_name = group.names.get(bill.payer_id, 'Former member') %}
+                <summary class="bill">
+                    <span class="expense-avatar" aria-hidden="true">{{ payer_name[:1]|upper }}</span>
+                    <div>
+                      <strong>{{ bill.description }}</strong>
+                      <small>{{ 'You' if bill.payer_id == group.user_id else payer_name }} paid</small>
+                    </div>
+                    <div>
+                      <strong>{{ bill.amount_cents|dollars }}</strong>
+                      <small>
+                        {% for allocation in bill.allocations if allocation.user_id == group.user_id %}
+                          Your share {{ allocation.amount_cents|dollars }}
+                        {% else %}
+                          Not included
+                        {% endfor %}
+                      </small>
+                    </div>
+                </summary>
+                <div class="breakdown">
+                  <h3>
+                    {{ {'equal':'Equal split', 'exact':'Exact amounts', 'percentage':'Percentages', 'shares':'Shares'}[bill.split_type] }}
+                    {% if can_edit(group, bill) %}
+                      <a class="edit compact" href="{{ url_for('.history',group_id=group.id,expense_id=bill.id) }}"
+                         aria-label="Edit expense" title="Edit expense">
+                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                             stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M4 16 17 3l4 4-13 13-5 1zM14 6l4 4"/>
+                        </svg>
+                      </a>
+                    {% endif %}
+                  </h3>
+                  <dl>
+                    {% for share in bill.allocations %}
+                      <div>
+                        <dt>{{ 'You' if share.user_id == group.user_id else group.names.get(share.user_id, 'Former member') }}</dt>
+                        <dd>{{ share.amount_cents|dollars }}</dd>
+                      </div>
+                    {% endfor %}
+                  </dl>
+                  {% if can_edit(group, bill) %}
+                    {% if not editing and not locked %}
+                      <details class="delete">
+                        <summary><span>Delete expense</span><span>Cancel deletion</span></summary>
+                        <form method="post" action="{{ url_for('.remove',action='delete',group_id=group.id,expense_id=bill.id) }}">
+                          <input type="hidden" name="csrf_token" value="{{ session.get('csrf_token', '') }}">
+                          <p>Delete <strong>{{ bill.description }}</strong> · {{ bill.amount_cents|dollars }} · <time>{{ bill.expense_date }}</time>? This can’t be undone.</p>
+                          <input type="hidden" name="expected_version" value="{{ bill.version }}">
+                          <input type="hidden" name="signature" value="{{ sign(group, bill.version|string, 'delete:' ~ bill.id) }}">
+                          <button type="submit">Confirm deletion</button>
+                        </form>
+                      </details>
+                    {% endif %}
+                  {% else %}
+                    <small>Read-only</small>
+                  {% endif %}
+                </div>
+              </details>
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}

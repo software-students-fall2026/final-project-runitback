@@ -1,7 +1,7 @@
 # RunItBack API contracts
 
 The web app calls the Flask API over HTTP. Only the two probes below are
-implemented on this branch. The feature routes are proposed contracts for
+enabled in the production app. The feature routes are proposed contracts for
 parallel development. Use [the shared example](tests/dinner.json) as mock
 data until the owners implement them. It contains no credentials.
 
@@ -80,7 +80,7 @@ adapter internally while retaining the shared HTTP contract.
 | Yash | GET / PATCH / DELETE `/groups/{id}` | Read, rename with `name` or delete as owner |
 | Yash | POST `/groups/join` | `invite_code` returns the joined group |
 | Brian | POST / GET `/groups/{id}/expenses` | Create from the example request or list saved expenses |
-| Brian | PATCH / DELETE `/expenses/{id}` | Creator only. Recalculate allocations when amount or split changes. |
+| Brian | PATCH / DELETE `/expenses/{id}` | Current member and creator only. Respect read-only history. Recalculate allocations when amount or split changes. |
 | Theo | GET `/groups/{id}/balances` | Array of `user_id`, `balance_cents`. Positive means owed money. |
 | Theo | POST / GET `/groups/{id}/repayments` | Record `payer_id`, `recipient_id`, `amount_cents` or list payments |
 | Theo | POST `/repayments/{id}/confirm` | Recipient confirms once. Repeating returns the same confirmed payment. |
@@ -90,7 +90,7 @@ Each collection uses `_id` and `created_at`. Store group names, `owner_id`,
 `member_ids` and `invite_code` on groups. On expenses keep `group_id`,
 `creator_id`, the input fields and final allocations together. Set
 `updated_at` on edits. For equal splits use ascending user ID to break
-remainder ties. Specify other split inputs with the expense feature.
+remainder ties. See the split inputs below.
 
 Repayments store `group_id`, both party IDs, `amount_cents`, `status`
 (`pending` or `confirmed`) and nullable `confirmed_at`. Payers may record a
@@ -101,3 +101,135 @@ amounts only. The example shows the balance after one confirmed payment.
 Run `python -m pytest tests/test_contracts.py` from the root. These tests
 check the JSON example. Feature integration tests must also verify stored BSON
 types and query the same group's expenses through balances and insights.
+
+## Expense split inputs
+
+Use positive integer `amount_cents` and a nonempty `participant_ids` list of
+distinct lowercase 24-character hexadecimal user IDs. Omit excluded users,
+including the payer if they do not share the expense. The caller checks
+group membership.
+
+For `split_type: "equal"`, omit `split_values`. Divide the cents evenly and
+assign leftover cents in ascending ID order. Each allocation contains
+`user_id` and `amount_cents`. Return one row per selected ID in ascending
+order, including zero-cent allocations.
+
+For custom splits, `split_values` maps every selected user ID to its integer
+input. Missing or extra IDs are invalid. With `split_type: "exact"`, use
+nonnegative cents totaling the expense amount.
+
+With `split_type: "percentage"`, use nonnegative basis points totaling
+10,000 (50% is 5,000). Take each whole-cent portion first, then award the
+remaining cents in descending order of fractional remainder. Break ties
+by ascending ID. For 7 cents at 20%, 30% and 50%, the result is 1, 2 and 4.
+
+With `split_type: "shares"`, use positive integer weights. Divide each
+weight by the sum of all weights and apply the same largest-remainder rule.
+Weights of 2, 1 and 1 split 1,000 cents into 500, 250 and 250.
+
+On edits, recompute from the updated inputs and replace the old allocations
+together with the inputs. Never adjust individual saved rows by the difference.
+Run `python -m pytest api/tests/test_splits.py` from the repository root to
+check the calculation against the dinner example. The expense routes remain
+planned.
+
+## Validating an expense
+
+Use `validate_expense_request(data)` in `api/expenses.py` for a complete
+expense input like `expense_request` in the dinner example. Require all six
+fields. Only custom splits also accept `split_values`. Trim the description
+and reject blank text. Require a real calendar date in `YYYY-MM-DD` format
+and a payer ID in the same format as participant IDs. Amounts and individual
+weights must fit signed 64-bit BSON integers.
+
+The function returns fresh fields with calculated allocations. It raises
+`ValueError` with an error code on invalid input. Clients cannot supply
+allocations, creator, group, timestamps or extra fields. The caller still
+needs to authenticate the actor and check group membership, including the
+payer and participants. This helper does not expose a route.
+
+## Returning a saved expense
+
+`serialize_expense(document)` maps MongoDB `_id` to `id` and converts
+ObjectId references to strings, including participant and allocation IDs.
+The keys of `split_values` remain strings because BSON field names are
+strings. Use the saved allocations when reading an expense.
+
+The dinner example shows the public expense fields without audit timestamps.
+When present, `created_at` and `updated_at` are UTC timestamps ending in
+`Z`. The separate `expense_date` stays a calendar date for insights.
+
+## Expense persistence
+
+New expenses start at `version: 1`. The server sets the group, creator,
+creation time and version. The input excludes these fields. Stored payer,
+participant and allocation references are ObjectIds.
+
+An expense write makes one application-level call. If the database raises
+an error or does not acknowledge the write, the API maps the error to
+503 `expense_reload_required`. Reload the group expenses before taking
+further action. Never replay the request automatically. The shared driver
+configuration is unchanged.
+
+List only the requested group's expenses, newest expense date first, then
+descending ID. Preserve all saved allocations even when a participant is
+no longer a group member.
+
+An edit supplies the positive integer `expected_version` from the displayed
+expense separately from the editable fields. The handler must pass the
+server-loaded document and authenticated actor to the store. Missing or
+invalid versions return 400 `invalid_version`. A different creator receives
+403 `forbidden`. An outdated version or lost match returns 409
+`expense_conflict`. Reload before editing again. On success one conditional
+update saves the edited fields, allocations, update time and next version.
+Switching to a different custom split requires its new values.
+
+Deletion also requires `expected_version` and the creator. A stale delete
+returns the same 409 as a stale edit. These operations are internal. No
+expense routes are enabled until authentication and membership checks exist.
+
+Run `sh tests/check_compose.sh` for the expense lifecycle in a disposable
+MongoDB stack, including a simulated timeout after a successful database write.
+
+## Provisional group and expense access rules
+
+Brian set these working rules pending team review. In MongoDB, group
+`owner_id` is an ObjectId and `member_ids` is an array of ObjectIds including
+the owner. Use current membership on every request. Ownership of a group
+does not grant permission to change another creator's expense.
+
+- Current members can list group history and create bills. The payer and
+  all selected participants must be current members on creation or edit.
+- Only the creator can edit or delete while still a member. If a saved
+  payer or participant is no longer in the group, preserve the entire bill
+  as read-only, including the description. Return 403 `expense_read_only`.
+  Replacing a former participant in the request cannot bypass this check.
+- The group feature must require a zero net balance and no pending
+  repayments involving the departing member as sender or recipient before
+  departure or removal. The expense handlers do not implement group removal.
+
+The expense blueprint is registered only by tests with a controlled session
+validator. The real validator must return the authenticated user ObjectId
+or end the request with a shared JSON error before database access. The
+production factory leaves the blueprint disabled.
+
+Send `expected_version` in the JSON body of PATCH alongside changed fields.
+DELETE takes a JSON body containing only `expected_version`. The handlers
+load the group from the saved expense for both operations.
+Membership is checked on each request, before the expense write.
+If a removal commits between that check and the write, the in-flight request
+can still succeed. The expense version protects the bill alone. A second
+membership lookup would shorten this interval but leave the same race.
+
+## Balance calculation
+
+Pass the group ID, its current member IDs and that group's saved expenses
+and repayments to `calculate_balances` in `api/balances.py`. Supply each
+stored record once. The function credits the expense payer, subtracts
+each saved allocation, and credits confirmed repayment senders while
+debiting their recipients. Pending payments have no effect. Positive means
+owed money. Include current members with no activity and retain historical
+parties. The result follows the dinner example in ascending user ID order.
+
+The calculation has no database or HTTP dependencies. It does not perform
+membership checks, approve departures, confirm payments or change spending.

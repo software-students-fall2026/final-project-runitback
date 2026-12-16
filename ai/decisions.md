@@ -339,3 +339,47 @@ for every row, including zero shares, and excludes booleans.
 In isolated copies, skipping validation now fails 14 tests. Returning floats
 in just one mode fails two tests for equal splits and one each for exact,
 percentage and weighted splits. All 46 pass with the unchanged calculator.
+
+## December 16, 2026 — Theo's balance calculations
+
+Theo approved a calculator and tests using saved allocations and confirmed
+repayments. Codex found Brian's calculator in PR #10 and extended it on
+`codex/theo-balances`. Starting from PR #6 would have duplicated that work.
+The branch also uses the updated Git rules, hooks and related tests from
+PR #1 at `3543a9d`. The older rules missed some Git option orders.
+
+In the pizza and cab example, counting the same confirmed payment twice
+made Brian owe $30 after everyone had settled. Codex used the saved repayment
+ID to recognize a repeat across MongoDB and JSON. Matching by amount and
+participants would discard legitimate separate payments. Conflicting copies
+of one ID raise an error.
+
+The calculator rejects mixed groups and ignores pending payments. The future
+confirmation endpoint still needs to enforce recipient authorization and
+persist a single confirmation even if a request is retried.
+
+## December 16, 2026 — Theo requires confirmed repayment IDs
+
+Theo chose to reject confirmed repayments without a valid ID to protect
+users from incorrect balances. The first version counted each ID-less row
+separately for compatibility with mock data. That made a repeated row
+indistinguishable from a second real payment. The calculator now requires
+a MongoDB ObjectId or its 24-character hexadecimal representation. If a
+record contains both `_id` and `id`, they must identify the same payment.
+An invalid confirmation stops the calculation instead of returning a
+partial balance. Pending payments still have no effect.
+
+## December 16, 2026 — Theo checks individual expenses and Insights
+
+Theo pointed out that a $90 total could hide changes to both expenses.
+He asked to call Linh's Insights feature. The balance test now compares
+both saved bills and their allocations with a deep copy. A separate test
+calls Linh's detailed calculation before payment, while pending, after
+confirmation and on a repeat. This checks what the group sees without
+duplicating the spending calculation in the test.
+
+The Insights module is still on a separate branch. The integration test
+skips when the module is absent. Codex also ran it with Linh's code at
+`d76179e` in an isolated copy and checked the API and dashboard with
+dummy session and database data. An intentional $70 pizza and $20 cab
+swap kept the total at $90 and failed the new comparison.

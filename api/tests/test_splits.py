@@ -56,3 +56,33 @@ def test_unknown_or_inconsistent_mode():
         calculate_split(10, [A], "other")
     with pytest.raises(ValueError, match="unexpected_split_values"):
         calculate_split(10, [A], "equal", {A: 10})
+
+
+def test_exact():
+    """Preserve the chosen cents including explicit zeroes."""
+    check_split(
+        1000, [A, B, C], {A: 0, B: 400, C: 600}, "exact", {C: 600, A: 0, B: 400}
+    )
+
+
+@pytest.mark.parametrize(
+    "values", [None, [], {A: 100}, {A: 50, C: 50}, {A: 50, B: 50, C: 0}]
+)
+def test_mismatched_users(values):
+    """An excluded user cannot receive an allocation."""
+    with pytest.raises(ValueError, match="invalid_split_participants"):
+        calculate_split(100, [A, B], "exact", values)
+
+
+@pytest.mark.parametrize("value", [-1, 1.0, True, "1", None])
+def test_invalid_exact_value(value):
+    """Reject invalid units even if their numeric total could match."""
+    with pytest.raises(ValueError, match="invalid_split_value"):
+        calculate_split(100, [A, B], "exact", {A: value, B: 99})
+
+
+@pytest.mark.parametrize("total", [999, 1001])
+def test_wrong_exact_total(total):
+    """Catch even a one-cent discrepancy."""
+    with pytest.raises(ValueError, match="invalid_split_total"):
+        calculate_split(1000, [A], "exact", {A: total})

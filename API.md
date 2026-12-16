@@ -111,3 +111,7 @@ For `split_type: "equal"`, omit `split_values`. Divide the cents evenly and
 assign leftover cents in ascending ID order. Each allocation contains
 `user_id` and `amount_cents`. Return one row per selected ID in ascending
 order, including zero-cent allocations.
+
+For custom splits, `split_values` maps every selected user ID to its integer
+input. Missing or extra IDs are invalid. With `split_type: "exact"`, use
+nonnegative cents totaling the expense amount.

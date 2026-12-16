@@ -234,3 +234,7 @@ quietly disappearing. Group membership belongs to the calling feature.
 
 An equal split can leave cents undistributed. Brian chose ascending user ID
 over selection order so two people entering the same bill get the same result.
+
+Brian chose exact amounts in cents keyed by user ID. Matching keys against
+the selection prevents a reordered list from assigning someone else's amount.
+A mismatched total is rejected instead of silently changing a share.

@@ -35,6 +35,16 @@ def _apportion(amount_cents, weights):
     return cents
 
 
+def _validate_values(participant_ids, values, minimum, required_total=None):
+    """Check the selected users and units before doing arithmetic."""
+    if not isinstance(values, dict) or set(values) != set(participant_ids):
+        raise ValueError("invalid_split_participants")
+    if any(not _is_integer(value) or value < minimum for value in values.values()):
+        raise ValueError("invalid_split_value")
+    if required_total is not None and sum(values.values()) != required_total:
+        raise ValueError("invalid_split_total")
+
+
 def calculate_split(
     amount_cents, participant_ids, split_type="equal", split_values=None
 ):
@@ -44,6 +54,9 @@ def calculate_split(
         if split_values is not None:
             raise ValueError("unexpected_split_values")
         cents = _apportion(amount_cents, dict.fromkeys(participant_ids, 1))
+    elif split_type == "exact":
+        _validate_values(participant_ids, split_values, 0, amount_cents)
+        cents = split_values
     else:
         raise ValueError("invalid_split_type")
     return [

@@ -7,7 +7,7 @@ from unittest.mock import Mock
 
 import pytest
 from bson import BSON, ObjectId
-from pymongo.errors import NetworkTimeout
+from pymongo.errors import NetworkTimeout, OperationFailure
 
 from api.app import create_app
 
@@ -283,3 +283,22 @@ def test_keyed_undo_conflict_and_timeout():
         store.delete_expense(collection, current, A, 1)
     assert collection.replace_one.call_count == 2
     collection.delete_one.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "labels,code,status",
+    [
+        (["TransientTransactionError"], "expense_conflict", 409),
+        (["UnknownTransactionCommitResult"], "expense_reload_required", 503),
+    ],
+)
+def test_conflicting_expense_is_not_replayed(labels, code, status):
+    """Only a known write conflict may be reported as a rejected expense."""
+    collection = Mock()
+    collection.insert_one.side_effect = OperationFailure(
+        "write conflict", 112, {"errorLabels": labels}
+    )
+    with pytest.raises(store.ExpenseWriteError, match=code) as failure:
+        store.create_expense(collection, GROUP, A, REQUEST)
+    assert failure.value.status == status
+    collection.insert_one.assert_called_once()

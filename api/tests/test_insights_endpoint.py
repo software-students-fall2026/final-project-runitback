@@ -1,10 +1,19 @@
 """HTTP tests for the Insights endpoint authorization boundary."""
 
+from unittest.mock import patch
+
 from bson import ObjectId
+from flask import request
 from api.insights import detailed_group_insights
 
 from api.app import create_app
 from api.tests.test_insights_calculations import insight_database
+
+
+def _validator():
+    if request.headers.get("Authorization") == "Bearer valid":
+        return {"user_id": "000000000000000000000001"}
+    return {"error": "invalid_session"}, 401
 
 
 def insights_client():
@@ -12,7 +21,7 @@ def insights_client():
     actor = ObjectId("000000000000000000000001")
     group = ObjectId("000000000000000000000004")
     other_group = ObjectId("000000000000000000000007")
-    app = create_app(lambda token: actor if token == "valid" else None)
+    app = create_app()
     database = insight_database()
     database["groups"].documents = [
         {"_id": group, "member_ids": [actor]},
@@ -32,6 +41,7 @@ def insights_client():
     return app.test_client(), group, other_group
 
 
+@patch("api.group_access.check_session", _validator)
 def test_insights_endpoint_returns_published_fields_for_member():
     """The HTTP route retains the two fields published in API.md."""
     client, group, _ = insights_client()
@@ -49,6 +59,7 @@ def test_insights_endpoint_returns_published_fields_for_member():
     assert body["amount_paid_cents"] == 0
 
 
+@patch("api.group_access.check_session", _validator)
 def test_insights_endpoint_rejects_bad_auth_and_cross_group_access():
     """The endpoint neither trusts an absent token nor leaks another group."""
     client, group, other_group = insights_client()
@@ -67,6 +78,9 @@ def test_insights_endpoint_rejects_bad_auth_and_cross_group_access():
     assert denied.status_code == 403
 
 
+@patch(
+    "api.group_access.check_session", lambda: ({"error": "account_unavailable"}, 503)
+)
 def test_insights_endpoint_reports_unavailable_account_integration():
     """The endpoint does not substitute an unverified identity when auth is absent."""
     app = create_app()
@@ -80,6 +94,7 @@ def test_insights_endpoint_reports_unavailable_account_integration():
     assert response.get_json() == {"error": "account_unavailable"}
 
 
+@patch("api.group_access.check_session", _validator)
 def test_insights_endpoint_returns_client_errors_for_bad_path_and_filter():
     """Invalid route IDs and filter combinations are not server failures."""
     client, group, _ = insights_client()

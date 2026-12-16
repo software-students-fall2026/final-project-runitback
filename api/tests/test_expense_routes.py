@@ -1,6 +1,7 @@
 """Exercise the HTTP contracts with controlled identities and group records."""
 
 import json
+from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -31,7 +32,7 @@ DELETE = {"expected_version": 1}
 @pytest.fixture(name="context")
 def expense_context():
     """Only this app registers the blueprint. No bearer tokens are involved."""
-    app = create_app()
+    app = create_app(register_expenses=False)
     app.extensions["mongo"].client.close()
     db = Mock()
     app.extensions["mongo"] = db
@@ -48,15 +49,17 @@ def expense_context():
     db.expenses.find.return_value.sort.return_value = [bill]
     db.expenses.insert_one.return_value.inserted_id = BILL
     identity = Mock(return_value=A)
-    app.register_blueprint(create_expense_blueprint(identity))
+    app.register_blueprint(
+        create_expense_blueprint(identity, lambda *_: nullcontext(db.expenses))
+    )
     return app.test_client(), db, identity
 
 
-def test_disabled_in_production():
-    """No development login or expense registration in the default app."""
+def test_authenticated_in_production():
+    """Real expense routes always require a valid session."""
     app = create_app()
-    assert "expenses" not in app.blueprints
-    assert app.test_client().get(LIST).status_code == 404
+    assert "expenses" in app.blueprints
+    assert app.test_client().get(LIST).status_code == 401
     app.extensions["mongo"].client.close()
 
 

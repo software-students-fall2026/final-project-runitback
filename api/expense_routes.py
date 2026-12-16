@@ -46,11 +46,12 @@ def _check_people(data, members):
             _reject("invalid_expense_member", 400)
 
 
-def create_expense_blueprint(require_session):
+def create_expense_blueprint(require_session, transaction):
     """The validator returns an authenticated ObjectId or ends the request."""
     routes = Blueprint("expenses", __name__, url_prefix="/api")
 
     @routes.errorhandler(PyMongoError)
+    @routes.errorhandler(OSError)
     def unavailable(_error):
         return {"error": "service_unavailable"}, 503
 
@@ -67,13 +68,14 @@ def create_expense_blueprint(require_session):
         data = _body()
         _check_people(data, members)
         try:
-            doc = store.create_expense(
-                database.expenses,
-                group_id,
-                actor,
-                data,
-                request.headers.get("Idempotency-Key"),
-            )
+            with transaction(database, group_id, members) as collection:
+                doc = store.create_expense(
+                    collection,
+                    group_id,
+                    actor,
+                    data,
+                    request.headers.get("Idempotency-Key"),
+                )
         except ValueError as error:
             return {"error": str(error)}, 400
         return serialize_expense(doc), 201
@@ -99,14 +101,16 @@ def create_expense_blueprint(require_session):
         if request.method == "DELETE":
             if changes:
                 _reject("invalid_expense_fields", 400)
-            store.delete_expense(database.expenses, current, actor, version)
+            with transaction(database, current["group_id"], members) as collection:
+                store.delete_expense(collection, current, actor, version)
             return "", 204
 
         _check_people(changes, members)
         try:
-            edited = store.edit_expense(
-                database.expenses, current, actor, version, changes
-            )
+            with transaction(database, current["group_id"], members) as collection:
+                edited = store.edit_expense(
+                    collection, current, actor, version, changes
+                )
         except ValueError as error:
             return {"error": str(error)}, 400
         return serialize_expense(edited)

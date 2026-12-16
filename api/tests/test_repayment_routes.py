@@ -81,12 +81,12 @@ def pending_payment(context):
     return row
 
 
-def test_disabled_in_production():
-    """The production app does not expose any of the proposed routes."""
+def test_signed_out_in_production():
+    """All registered routes reject anonymous access."""
     with patch("api.app.MongoClient"):
         client = create_app().test_client()
     for method, path in ROUTES:
-        assert client.open(path, method=method).status_code == 404
+        assert client.open(path, method=method).status_code == 401
 
 
 def check_dinner(context, owed):

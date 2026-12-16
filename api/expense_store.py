@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 import re
 
 from bson import ObjectId
-from pymongo.errors import DuplicateKeyError, PyMongoError
+from pymongo.errors import DuplicateKeyError, OperationFailure, PyMongoError
 
 from api.expenses import (
     REQUIRED_EXPENSE_FIELDS,
@@ -49,6 +49,12 @@ def _write_once(operation, *args):
     try:
         result = operation(*args)
     except PyMongoError as exc:
+        if (
+            isinstance(exc, OperationFailure)
+            and exc.code == 112
+            and not exc.has_error_label("UnknownTransactionCommitResult")
+        ):
+            raise ExpenseWriteError("expense_conflict", 409) from exc
         if (
             isinstance(exc, DuplicateKeyError)
             and (exc.details or {}).get("keyPattern") == SUBMISSION_INDEX

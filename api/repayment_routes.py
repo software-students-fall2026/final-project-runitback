@@ -1,4 +1,4 @@
-"""Protected balance and repayment routes. Only tests register this blueprint."""
+"""Protected balance and repayment routes."""
 
 from bson import ObjectId
 from flask import Blueprint, abort, make_response, request

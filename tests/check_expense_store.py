@@ -11,6 +11,7 @@ from api import expense_store as store
 from api.app import create_app
 from api.balances import calculate_balances
 from api.expense_routes import create_expense_blueprint
+from api.ledger import expense_transaction
 
 
 def check_undo(app, original, data):
@@ -53,13 +54,13 @@ def check_undo(app, original, data):
 
 def check_submissions(data):
     """Race separate HTTP clients against real MongoDB using a controlled identity."""
-    app = create_app()
+    app = create_app(register_expenses=False)
     db = app.extensions["mongo"]
     group = ObjectId()
     actor = ObjectId(data["payer_id"])
     members = [ObjectId(uid) for uid in data["participant_ids"]]
     db.groups.insert_one({"_id": group, "owner_id": actor, "member_ids": members})
-    app.register_blueprint(create_expense_blueprint(lambda: actor))
+    app.register_blueprint(create_expense_blueprint(lambda: actor, expense_transaction))
     key = "a" * 32
     barrier = Barrier(2)
 

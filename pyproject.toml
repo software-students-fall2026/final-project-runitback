@@ -8,4 +8,6 @@ pythonpath = [
 ]
 testpaths = [
     "tests",
+    "api/tests",
+    "web/tests",
 ]

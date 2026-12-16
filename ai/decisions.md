@@ -119,6 +119,51 @@ from new credential matches. Brian still reviews every outgoing version.
 The recorder can restore private text when it saves an existing session again,
 so each refreshed copy needs another review before staging.
 
+## December 15, 2026 — Brian's simplified application structure
+
+Brian approved a Flask/Jinja web app calling a separate Flask JSON API.
+MongoDB will be the third subsystem in a later change. The course web
+example combines rendering and database access. Separating them here gives
+the team two independently testable Python applications and one place for
+data access and financial rules.
+
+Brian chose the course example's `create_app()` pattern and ordinary route
+functions. Five people editing one file would create conflicts, so feature
+owners can add plain Python modules as their features arrive. Blueprints,
+a service directory and separate database wrappers would add structure
+before the team needs it. Keep calculations independent of Flask so tests
+can check cent totals and stable allocations by user ID. Use the README
+for setup and one API reference when the shared contracts are introduced.
+
+Brian limited the first change to a live connection check. The web app
+requests `GET /api/health` on each page load with a two-second timeout.
+A static success message could hide an outage. Stopping and restarting
+the API lets a reviewer check failure and recovery without a database.
+With one call there is no shared HTTP client module yet.
+
+## December 15, 2026 — Brian's test discovery and API address decisions
+
+Brian caught a failure when running the application tests together. Both
+suites passed in their own directories, but importing `app` failed from the
+repository root. Adding both directories to the search path exposed a second
+collision between the two `test_app.py` files. Running pytest without paths
+had reported success because it only discovered the five privacy tests.
+
+Brian approved explicit imports from `api.app` and `web.app`, package markers
+for both apps and test directories, and discovery of all three test suites.
+This keeps the module names distinct for local and CI runs. Changing the
+search path could load the wrong app. Running only from each subdirectory
+would leave the root failure in place. Pytest's importlib mode could avoid
+the test filename collision, but standard packages also make the app imports
+and mock targets clear. Coverage is checked independently for each app.
+
+Brian also chose an optional `API_URL` because a hardcoded loopback address
+would point back to the web container when the API runs separately. Reading
+it with Python's `os.getenv` at startup preserves the existing local default
+without a settings module or extra dependency. Tests check the requested
+health URL with and without an override. A local test on port 5082 verified
+the override independently of Docker.
+
 ## December 16, 2026 UTC — Brian's PR #1 safeguards
 
 Brian accepted Mihir's findings and requested three isolated changes.

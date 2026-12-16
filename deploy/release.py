@@ -1,6 +1,10 @@
-"""Point one DigitalOcean service at a tested image and wait until it is live.
+"""Point the DigitalOcean app at a commit's tested images and wait for them.
 
-Usage: python -m deploy.release SERVICE NAMESPACE/REPOSITORY TAG
+Usage: python -m deploy.release SERVICE NAMESPACE TAG
+
+SERVICE is the one whose image was just published. Run one release at a time.
+Both services share an app spec that can only be replaced as a whole, so two
+releases at once could each undo the other's tag.
 
 Needs an authenticated doctl and the app ID in DO_APP_ID. The app spec holds
 encrypted settings, so this never prints it.
@@ -15,6 +19,7 @@ from http.client import HTTPException
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
+SERVICES = ("web", "api")
 WAIT = 10
 DEPLOY_ATTEMPTS = 90
 READY_ATTEMPTS = 18
@@ -67,25 +72,70 @@ def find_image(spec, service, repository):
     return image
 
 
-def deploy(app_id, service, repository, tag):
-    """Set the tag and wait for an active deployment that uses it.
+def get_tags(spec, namespace):
+    """Return the image tag of each service."""
+    return {
+        service: find_image(spec, service, f"{namespace}/runitback-{service}").get(
+            "tag"
+        )
+        for service in SERVICES
+    }
 
-    The API and web workflows update the same spec. If one overwrites the
-    other's tag, the next pass reads the new spec and sets the tag again.
+
+def is_published(repository, tag):
+    """Ask Docker Hub whether this commit's image exists."""
+    url = f"https://hub.docker.com/v2/repositories/{repository}/tags/{tag}"
+    for _ in range(3):
+        try:
+            with urlopen(url, timeout=10):
+                return True
+        except HTTPError as error:
+            error.close()
+            if error.code == 404:
+                return False
+        except (OSError, HTTPException):
+            pass
+        time.sleep(WAIT)
+    raise ReleaseError(f"Docker Hub did not answer for {repository}")
+
+
+def choose_tags(app_id, namespace, released, tag):
+    """Move every service with an image for this commit, not just the caller's.
+
+    GitHub drops a waiting release when a newer one joins the queue. Whichever
+    release runs last must therefore also cover the one that was dropped.
     """
+    tags = get_tags(doctl("get", app_id)["spec"], namespace)
+    for service in SERVICES:
+        repository = f"{namespace}/runitback-{service}"
+        if service == released or is_published(repository, tag):
+            tags[service] = tag
+    return tags
+
+
+def deploy(app_id, namespace, tags):
+    """Set every tag in one update and wait until all of them are active."""
     for _ in range(DEPLOY_ATTEMPTS):
         app = doctl("get", app_id)
-        image = find_image(app["spec"], service, repository)
-        active = app.get("active_deployment") or {}
-        if image.get("tag") != tag:
-            image["tag"] = tag
+        if get_tags(app["spec"], namespace) != tags:
+            for row in app["spec"]["services"]:
+                if row["name"] in tags:
+                    row["image"]["tag"] = tags[row["name"]]
             doctl("update", app_id, "--spec", "-", spec=app["spec"])
-        elif active.get("phase") == "ACTIVE" and (
-            find_image(active["spec"], service, repository).get("tag") == tag
-        ):
+        elif is_live(app, namespace, tags):
             return app["default_ingress"].rstrip("/")
         time.sleep(WAIT)
-    raise ReleaseError(f"{service} did not become active. Check its deployment logs")
+    raise ReleaseError("the deployment did not become active. Check its logs")
+
+
+def is_live(app, namespace, tags):
+    """Both the saved spec and the running deployment must have every tag."""
+    active = app.get("active_deployment") or {}
+    return (
+        active.get("phase") == "ACTIVE"
+        and get_tags(app["spec"], namespace) == tags
+        and get_tags(active["spec"], namespace) == tags
+    )
 
 
 def check_ready(origin):
@@ -107,14 +157,20 @@ def check_ready(origin):
 
 
 def main(args):
-    """Release one service and report where it is running."""
-    service, repository, tag = args
+    """Release this commit, then confirm that nothing replaced it meanwhile."""
+    released, namespace, tag = args
     app_id = os.environ.get("DO_APP_ID")
     if not app_id:
         raise ReleaseError("set the DO_APP_ID variable")
-    origin = deploy(app_id, service, repository, tag)
+    if released not in SERVICES:
+        raise ReleaseError(f"unknown service {released}")
+    tags = choose_tags(app_id, namespace, released, tag)
+    origin = deploy(app_id, namespace, tags)
     check_ready(origin)
-    print(f"{service} {tag} is live at {origin}")
+    if not is_live(doctl("get", app_id), namespace, tags):
+        raise ReleaseError("another change replaced the released tags")
+    for service, live in tags.items():
+        print(f"{service} {live} is live at {origin}")
 
 
 if __name__ == "__main__":

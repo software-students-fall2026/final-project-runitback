@@ -168,8 +168,10 @@ image. A pull request can never publish or deploy.
 After a push to `main` passes, the [release workflow](.github/workflows/release.yml)
 publishes the tested image to Docker Hub, tagged with the commit SHA and
 `latest`. If the repository variable `DEPLOY_ENABLED` is `true`, it then
-updates that service on DigitalOcean and waits until `/ready` confirms that
-web, the API and MongoDB work together.
+updates the DigitalOcean app and waits until `/ready` confirms that web, the
+API and MongoDB work together. Releases run one at a time because both services
+share one app. Each release deploys every image published for its commit and
+fails unless both services still have the expected tags at the end.
 
 | Repository setting | Type | Value |
 | --- | --- | --- |

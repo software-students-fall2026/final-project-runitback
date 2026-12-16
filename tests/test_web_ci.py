@@ -37,7 +37,8 @@ def test_shared_release_steps():
     assert "needs: publish" in deploy
     assert "if: vars.DEPLOY_ENABLED == 'true'" in deploy
     assert "environment: production" in deploy
-    assert "group: production-${{ inputs.service }}" in deploy
+    # Separate queues would let one service's release undo the other's tag.
+    assert "group: production\n      cancel-in-progress: false" in deploy
     assert deploy.count("if: steps.main.outputs.newest == github.sha") == 2
 
 
@@ -45,7 +46,8 @@ def test_app_uses_the_published_images():
     """The app, the workflow and the release script must name the same images."""
     app = Path("deploy/app.yaml").read_text(encoding="utf-8")
     release = (WORKFLOWS / "release.yml").read_text(encoding="utf-8")
-    assert release.count("yash9798/runitback-${") == 2
+    assert "PUBLISHED: yash9798/runitback-${{ inputs.service }}" in release
+    assert 'deploy.release "$SERVICE" yash9798 "$GITHUB_SHA"' in release
     for service in ("web", "api"):
         assert f"  - name: {service}\n" in app
         assert f"registry: yash9798\n      repository: runitback-{service}\n" in app

@@ -35,7 +35,7 @@ class Platform:
     def __init__(self):
         self.spec = {"name": "runitback", "services": [service("web"), service("api")]}
         self.active = {"phase": "ACTIVE", "spec": deepcopy(self.spec)}
-        self.updates, self.reads, self.on_read = [], 0, {}
+        self.updates, self.reads = [], 0
 
     def run(self, command, **options):
         """Stand in for subprocess.run."""
@@ -49,7 +49,6 @@ class Platform:
             self.reads += 1
             if self.reads == 2:
                 self.active = {"phase": "ACTIVE", "spec": deepcopy(self.spec)}
-            self.on_read.pop(len(self.updates), lambda: None)()
         app = {"spec": self.spec, "active_deployment": self.active}
         app["default_ingress"] = ORIGIN
         return SimpleNamespace(returncode=0, stdout=json.dumps([app]))
@@ -76,37 +75,77 @@ def ready(body=b'{"ready": true}'):
     return BytesIO(body)
 
 
-def test_release_changes_only_its_own_tag(platform, capsys):
-    """Keep the other service and the encrypted settings exactly as they were."""
+def run_release(platform, name, tag, published, at_ready=lambda: None):
+    """Run one release while Docker Hub holds the published (service, tag) pairs."""
+
+    def answer(url, timeout):
+        assert timeout == 10
+        if url == ORIGIN + "/ready":
+            at_ready()
+            return ready()
+        prefix = "https://hub.docker.com/v2/repositories/team/runitback-"
+        assert url.startswith(prefix)
+        other, wanted = url.removeprefix(prefix).split("/tags/")
+        if (other, wanted) in published:
+            return BytesIO(b"{}")
+        raise HTTPError(url, 404, "", {}, BytesIO())
+
+    with patch.object(release, "urlopen", side_effect=answer):
+        release.main([name, "team", tag])
+    return platform.tags()
+
+
+ORDERS = [("api", "web"), ("web", "api")]
+
+
+@pytest.mark.parametrize(("first", "second"), ORDERS)
+def test_both_services_end_on_the_new_tag(platform, first, second, capsys):
+    """The second release must keep the first one's tag, in either order."""
     before = deepcopy(platform.spec)
-    with patch.object(release, "urlopen", return_value=ready()) as get:
-        release.main(["api", "team/runitback-api", "new"])
-    before["services"][1]["image"]["tag"] = "new"
-    assert platform.updates == [before]
-    assert platform.tags() == {"web": "old", "api": "new"}
-    get.assert_called_once_with(ORIGIN + "/ready", timeout=10)
+    published = {(first, "new")}
+    assert run_release(platform, first, "new", published) == {
+        first: "new",
+        second: "old",
+    }
+    published.add((second, "new"))
+    assert run_release(platform, second, "new", published) == {
+        "web": "new",
+        "api": "new",
+    }
+    # Only the tags changed. Encrypted settings are sent back untouched.
+    for row in before["services"]:
+        row["image"]["tag"] = "new"
+    assert platform.spec == platform.updates[-1] == before
     output = capsys.readouterr()
-    assert "api new is live" in output.out
+    assert f"{first} new is live" in output.out
     assert SECRET not in output.out + output.err
 
 
-def test_live_tag_is_not_deployed_again(platform):
-    """Rerunning a finished release must not restart the app."""
-    assert release.deploy("app-id", "web", "team/runitback-web", "old") == ORIGIN
-    assert not platform.updates
+@pytest.mark.parametrize(("dropped", "last"), ORDERS)
+def test_last_release_covers_a_dropped_one(platform, dropped, last):
+    """GitHub keeps one waiting job, so the earlier of two may never run."""
+    published = {(dropped, "new"), (last, "new")}
+    assert run_release(platform, last, "new", published) == {"web": "new", "api": "new"}
+    assert len(platform.updates) == 1
 
 
-def test_release_recovers_from_a_lost_update(platform):
-    """The web workflow may write a spec that it read before this update."""
+@pytest.mark.parametrize(("first", "second"), ORDERS)
+def test_replaced_tag_fails_the_release(platform, first, second):
+    """Success means that both tags are still live at the very end."""
 
     def overwrite():
-        platform.spec["services"][0]["image"]["tag"] = "web-new"
-        platform.spec["services"][1]["image"]["tag"] = "old"
+        for row in platform.active["spec"]["services"]:
+            row["image"]["tag"] = "new" if row["name"] == second else "old"
 
-    platform.on_read[1] = overwrite
-    release.deploy("app-id", "api", "team/runitback-api", "new")
-    assert len(platform.updates) == 2
-    assert platform.tags() == {"web": "web-new", "api": "new"}
+    published = {(first, "new"), (second, "new")}
+    with pytest.raises(release.ReleaseError, match="replaced the released tags"):
+        run_release(platform, first, "new", published, at_ready=overwrite)
+
+
+def test_live_tags_are_not_deployed_again(platform):
+    """Rerunning a finished release must not restart the app."""
+    run_release(platform, "web", "old", {("web", "old"), ("api", "old")})
+    assert not platform.updates
 
 
 @pytest.mark.parametrize(
@@ -122,7 +161,7 @@ def test_unexpected_image_is_never_replaced(platform, change, reason):
     """Refuse to repoint a service that someone configured differently."""
     platform.spec["services"][1]["image"].update(change)
     with pytest.raises(release.ReleaseError, match=reason):
-        release.deploy("app-id", "api", "team/runitback-api", "new")
+        run_release(platform, "web", "new", {("web", "new")})
     assert not platform.updates
 
 
@@ -130,7 +169,7 @@ def test_missing_service_is_an_error(platform):
     """A typo in the app must not look like a successful release."""
     platform.spec["services"].pop()
     with pytest.raises(release.ReleaseError, match="one service named api"):
-        release.deploy("app-id", "api", "team/runitback-api", "new")
+        run_release(platform, "web", "new", {("web", "new")})
 
 
 def test_failed_deployment_times_out(platform):
@@ -146,8 +185,20 @@ def test_failed_deployment_times_out(platform):
         patch.object(release.subprocess, "run", stuck),
         pytest.raises(release.ReleaseError, match="did not become active"),
     ):
-        release.deploy("app-id", "api", "team/runitback-api", "new")
+        run_release(platform, "api", "new", {("api", "new")})
     assert platform.tags()["api"] == "old"
+
+
+def test_docker_hub_outage_stops_the_release():
+    """An unknown answer must not be mistaken for a missing image."""
+    broken = HTTPError("", 500, "", {}, BytesIO())
+    with patch.object(release, "urlopen", side_effect=[broken, URLError("x"), ready()]):
+        assert release.is_published("team/runitback-api", "new")
+    with (
+        patch.object(release, "urlopen", side_effect=URLError("down")),
+        pytest.raises(release.ReleaseError, match="Docker Hub did not answer"),
+    ):
+        release.is_published("team/runitback-api", "new")
 
 
 @pytest.mark.parametrize(
@@ -194,4 +245,10 @@ def test_app_id_is_required(monkeypatch):
     """Explain the missing setting instead of calling doctl without it."""
     monkeypatch.delenv("DO_APP_ID")
     with pytest.raises(release.ReleaseError, match="DO_APP_ID"):
-        release.main(["api", "team/runitback-api", "new"])
+        release.main(["api", "team", "new"])
+
+
+def test_unknown_service_is_rejected():
+    """A wrong workflow input must not deploy anything."""
+    with pytest.raises(release.ReleaseError, match="unknown service"):
+        release.main(["database", "team", "new"])

@@ -11,12 +11,17 @@
     <main class="dashboard">
       {% include "group_nav.html" %}
       <h1>Group Insights</h1>
-      <form class="filters" method="get">
-        <label>Month <input type="month" name="month" value="{{ month or '' }}"></label>
-        <label>Year <input type="number" name="year" min="2000" max="9999" value="{{ year or '' }}"></label>
-        <button type="submit">Apply</button>
+      <div class="filters">
+        <form method="get">
+          <label>Month <input type="month" name="month" value="{{ month or '' }}" required></label>
+          <button type="submit">Show month</button>
+        </form>
+        <form method="get">
+          <label>Year <input type="number" name="year" min="2000" max="9999" value="{{ year or '' }}" required></label>
+          <button type="submit">Show year</button>
+        </form>
         <a href="{{ request.path }}">All time</a>
-      </form>
+      </div>
       {% if error %}<p class="state error" role="alert">{{ error }}</p>{% endif %}
       {% if insights %}
       <section class="metrics" aria-label="Insight metrics">

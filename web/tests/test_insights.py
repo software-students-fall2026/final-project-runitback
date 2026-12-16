@@ -1,5 +1,6 @@
 """Dashboard tests with injected authentication and API clients."""
 
+import re
 from unittest.mock import Mock
 
 import pytest
@@ -63,6 +64,17 @@ def test_dashboard_fails_closed_without_account_integration():
     """A signed-out visitor can only reach the sign-in screen."""
     response = create_app(secret_key="insights-test").test_client().get(URL)
     assert response.status_code == 302 and response.location == "/login"
+
+
+@pytest.mark.parametrize("query", ["", "?month=2026-12", "?year=2026"])
+def test_switching_period_sends_one_filter(dashboard, query):
+    """Submitting either form leaves out the period applied before it."""
+    page = dashboard[0].get(URL + query).text
+    forms = re.findall(r"<form.*?</form>", page, re.S)
+    assert [re.findall(r'name="(\w+)"', form) for form in forms] == [
+        ["month"],
+        ["year"],
+    ]
 
 
 def test_dashboard_rejects_combined_month_and_year_before_api_call(dashboard):

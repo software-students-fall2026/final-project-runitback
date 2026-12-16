@@ -3,6 +3,9 @@
 .filters, .metrics, .charts { display: grid; gap: 1rem; }
 .filters { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); align-items: end; }
 .filters label { display: grid; gap: .3rem; }
+.filters form { display: flex; gap: .5rem; align-items: end; }
+.filters form label { flex: 1; min-width: 0; }
+.filters input { width: 100%; box-sizing: border-box; }
 .metrics { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); margin: 1.5rem 0; }
 .charts { grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); }
 article, .state { background: white; border-radius: .6rem; padding: 1rem; box-shadow: 0 1px 3px #17203320; }

@@ -1,9 +1,23 @@
 # RunItBack
 
 The web app uses the API over HTTP. Only the API connects to MongoDB.
-This integration branch connects sign-in, existing groups, expenses, balances,
-repayments and Insights. Group management is still pending. See [API.md](API.md)
-for the contract and [tests/dinner.json](tests/dinner.json) for a split example.
+It connects sign-in, groups, expenses, balances, repayments and Insights.
+See [API.md](API.md) for the contract and
+[tests/dinner.json](tests/dinner.json) for a split example.
+
+## Manage groups
+
+Sign in and open **Your groups**.
+
+- **Create** a group and share its invite link. The invite is kept through
+  signup or login, and nobody joins until they confirm.
+- **Rename** a group. Any member can.
+- **Remove** a member as the owner, or **leave** as a member. That person needs
+  a $0 balance and no pending payments. A removal changes the invite code.
+- **Delete** a group as the owner. Everyone needs a $0 balance with no pending
+  payments. This permanently deletes the group's bills and payments too.
+
+The owner cannot leave a group.
 
 ## Insights endpoint
 
@@ -47,8 +61,8 @@ docker compose exec api python -m api.seed_group brian mihir theo
 
 Open **Your groups** and find **Dinner**. The first account owns the seeded group.
 Running the same command with the same users in the same order reuses it.
-The seed command only works when local seeding is enabled. It does not
-implement invitations, joining, removal or group administration.
+The seed command only works when local seeding is enabled. To try invitations
+instead, create a group and open its invite link as each of the other accounts.
 
 1. Have Brian add a $60 pizza and Mihir add a $30 cab under **Expenses**.
    Keep all three members selected with equal shares.

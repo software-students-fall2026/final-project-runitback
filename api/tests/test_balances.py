@@ -28,6 +28,37 @@ def test_empty_history():
     ]
 
 
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {},
+        {"id": None},
+        {"id": ""},
+        {"id": "a" * 23},
+        {"id": "g" * 24},
+        {"id": 10**23},
+        {"_id": b"a" * 12},
+        {"_id": "invalid"},
+        {"_id": ObjectId(PAYMENT["id"]), "id": "f" * 24},
+    ],
+)
+def test_invalid_confirmation_id(fields):
+    """An unidentified or ambiguous confirmation invalidates the calculation."""
+    payment = PAYMENT.copy()
+    del payment["id"]
+    payment.update(fields)
+    with pytest.raises(ValueError, match="invalid_repayment_id"):
+        calculate_balances(GROUP, MEMBERS, [BILL], [PAYMENT, payment])
+
+
+def test_pending_payment_without_id():
+    """A pending entry never changes balances, even before assignment of an ID."""
+    pending = dict(PAYMENT, status="pending", confirmed_at=None)
+    del pending["id"]
+    before = calculate_balances(GROUP, MEMBERS, [BILL], [])
+    assert calculate_balances(GROUP, MEMBERS, [BILL], [pending]) == before
+
+
 def test_confirmed_repayment():
     """Bea's confirmed payment settles her debt and leaves spending unchanged."""
     original = deepcopy(DINNER)

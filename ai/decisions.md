@@ -440,3 +440,13 @@ to the group, session, expense ID and creation version. An edit does not
 create another Undo action. A stale Undo cannot delete an edited bill.
 Send a single DELETE and read history again. No browser balance adjustments
 or compensating expenses are needed.
+
+## December 16, 2026 — Brian's expense deletion confirmation
+
+Keep removal inside an eligible history row. Show the description, amount
+and date before a separate confirmation so opening the row cannot delete it.
+Sign the action, expense ID and displayed version in the same group and
+session context as Undo. Both use one DELETE with the original version.
+The API checks membership, creator and saved parties again. Retaining the
+existing submission key blocks delayed creates without a second balance
+adjustment. A stale or uncertain result requires reloading history.

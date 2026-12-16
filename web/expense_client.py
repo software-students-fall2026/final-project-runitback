@@ -83,6 +83,6 @@ def edit_expense(expense_id, token, data, version):
     return _request("PATCH", expense_id, token, {**data, "expected_version": version})
 
 
-def undo_expense(expense_id, token, version):
-    """Undo only the newly created version. Do not retry an uncertain delete."""
+def delete_expense(expense_id, token, version):
+    """Remove only the displayed version. Do not retry an uncertain delete."""
     _request("DELETE", expense_id, token, {"expected_version": version})

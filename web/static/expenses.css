@@ -74,3 +74,9 @@ details[open] > .bill::after { transform: rotate(225deg); }
 .cancel { display: block; text-align: center; }
 .receipt { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #e1ebdd; padding: 8px 16px; border-radius: 12px; margin-bottom: 16px; overflow-wrap: anywhere; }
 .receipt button { width: auto; flex: none; }
+.delete summary { padding: 10px 0; cursor: pointer; font-weight: 600; color: #a3351e; }
+.delete[open] summary span:first-child, .delete:not([open]) summary span:last-child { display: none; }
+.delete p { margin: 0 0 12px; overflow-wrap: anywhere; }
+.delete button { background: #a3351e; }
+.delete button:hover { background: #802714; }
+.delete time { white-space: nowrap; }

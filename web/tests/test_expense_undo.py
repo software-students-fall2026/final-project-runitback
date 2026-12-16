@@ -21,11 +21,15 @@ def receipt_fixture():
     app.register_blueprint(create_expense_pages(group_context))
     with patch("web.expense_pages.list_expenses", return_value=[BILL]), patch(
         "web.expense_pages.create_expense", return_value=BILL
-    ), patch("web.expense_pages.undo_expense") as remove:
+    ), patch("web.expense_pages.delete_expense") as remove:
         client = app.test_client()
         page = client.get(URL).text
         assert "Undo" not in page
-        form = dict(re.findall(r'name="(key|signature)" value="([^"]+)"', page))
+        form = dict(
+            re.findall(
+                r'name="(key|signature)" value="([^"]+)"', page.split("</form>", 1)[0]
+            )
+        )
         form.update(
             amount="10", description="Pizza", participant_ids=GROUP["member_ids"]
         )

@@ -11,7 +11,7 @@ from web.expense_client import (
     create_expense,
     edit_expense,
     list_expenses,
-    undo_expense,
+    delete_expense,
 )
 
 GROUP = "a" * 24
@@ -105,13 +105,13 @@ def test_versioned_patch(send):
 def test_undo_request(send):
     """Successful deletion has no JSON body. Never replay a timeout."""
     send.return_value.status_code = 204
-    undo_expense(GROUP, "dummy", 1)
+    delete_expense(GROUP, "dummy", 1)
     send.return_value.json.assert_not_called()
     assert send.call_args.args == ("DELETE", f"http://api:8080/api/expenses/{GROUP}")
     assert send.call_args.kwargs["json"] == {"expected_version": 1}
     send.side_effect = requests.Timeout
     with pytest.raises(ExpenseError, match="expense_reload_required"):
-        undo_expense(GROUP, "dummy", 1)
+        delete_expense(GROUP, "dummy", 1)
     assert send.call_count == 2
 
 

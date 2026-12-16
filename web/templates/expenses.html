@@ -19,7 +19,7 @@
         <span>{{ group.member_ids|length }} {{ 'member' if group.member_ids|length == 1 else 'members' }}</span>
       </div>
       {% if receipt %}
-        <form class="receipt" method="post" action="{{ url_for('.undo',group_id=group.id,expense_id=receipt.id) }}">
+        <form class="receipt" method="post" action="{{ url_for('.remove',action='undo',group_id=group.id,expense_id=receipt.id) }}">
           <span role="status">{{ receipt.description }} added · {{ receipt.amount|dollars }}</span>
           <input type="hidden" name="expected_version" value="{{ receipt.version }}">
           <input type="hidden" name="signature" value="{{ receipt.signature }}">
@@ -27,7 +27,15 @@
         </form>
       {% endif %}
       <div class="layout">
-        {% include "expense_entry.html" %}
+        {% if request.endpoint == 'expense_pages.remove' %}
+          <section>
+            <h2>Check expense history</h2>
+            <p role="alert">{{ message }}</p>
+            <a href="{{ url_for('.history',group_id=group.id) }}">Reload history</a>
+          </section>
+        {% else %}
+          {% include "expense_entry.html" %}
+        {% endif %}
         <section aria-labelledby="history">
           <h2 id="history">Expense history</h2>
           {% if expenses is none %}
@@ -70,6 +78,17 @@
                       </dl>
                       {% if can_edit(group, bill) %}
                         <a class="edit" href="{{ url_for('.history',group_id=group.id,expense_id=bill.id) }}">Edit expense</a>
+                        {% if not editing and not locked %}
+                          <details class="delete">
+                            <summary><span>Delete expense</span><span>Cancel deletion</span></summary>
+                            <form method="post" action="{{ url_for('.remove',action='delete',group_id=group.id,expense_id=bill.id) }}">
+                              <p>Delete <strong>{{ bill.description }}</strong> · {{ bill.amount_cents|dollars }} · <time>{{ bill.expense_date }}</time>? This can’t be undone.</p>
+                              <input type="hidden" name="expected_version" value="{{ bill.version }}">
+                              <input type="hidden" name="signature" value="{{ sign(group, bill.version|string, 'delete:' ~ bill.id) }}">
+                              <button type="submit">Confirm deletion</button>
+                            </form>
+                          </details>
+                        {% endif %}
                       {% else %}
                         <small>Read-only</small>
                       {% endif %}

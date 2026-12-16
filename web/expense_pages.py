@@ -21,7 +21,7 @@ from web.expense_client import (
     create_expense,
     edit_expense,
     list_expenses,
-    undo_expense,
+    delete_expense,
 )
 from web.expense_form import expense_input, edit_input
 
@@ -149,6 +149,7 @@ def _page(group, expense_id, key, message=None, status=200):
             editing=expense_id,
             fields=values,
             can_edit=_can_edit,
+            sign=_signature,
             receipt=(
                 _receipt(group, expenses)
                 if request.method == "GET" and not expense_id and expenses is not None
@@ -181,18 +182,25 @@ def create_expense_pages(require_group):
             return _page(group, expense_id, key, _write_message(error), error.status)
         return redirect(url_for(".history", group_id=group_id), code=303)
 
-    @pages.post("/groups/<group_id>/expenses/<expense_id>/undo")
-    def undo(group_id, expense_id):
+    @pages.post(
+        "/groups/<group_id>/expenses/<expense_id>/undo", defaults={"action": "undo"}
+    )
+    @pages.post(
+        "/groups/<group_id>/expenses/<expense_id>/delete", defaults={"action": "delete"}
+    )
+    def remove(group_id, expense_id, action):
         group = require_group(group_id)
         version = request.form.get("expected_version", "")
         try:
-            _verify(group, version, "undo:" + expense_id)
-            undo_expense(expense_id, group["session_id"], int(version))
+            _verify(group, version, f"{action}:{expense_id}")
+            delete_expense(expense_id, group["session_id"], int(version))
         except ExpenseError as error:
             message = _write_message(error)
             if str(error) == "expense_conflict":
                 message = (
                     "This expense changed after it was added. Undo did not remove it."
+                    if action == "undo"
+                    else "This expense changed. It wasn’t deleted. Reload history to review it."
                 )
             return _page(group, None, "", message, error.status)
         return redirect(url_for(".history", group_id=group_id), code=303)

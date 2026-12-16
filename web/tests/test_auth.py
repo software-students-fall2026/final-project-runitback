@@ -625,3 +625,11 @@ def test_protected_route_fails_closed(client, accounts, member, monkeypatch):
     assert client.get("/account").status_code == 503
     monkeypatch.setattr(accounts, "valid_session", lambda *_args: "false")
     assert_redirect(client.get("/account"), "/login")
+
+
+@pytest.mark.parametrize("path", ["/login", "/signup"])
+def test_head_auth_does_not_revoke_session(client, member, path):
+    assert_redirect(submit(client, "/login", member["username"]), "/account")
+    response = client.head(path)
+    assert response.status_code == 200
+    assert client.get("/account").status_code == 200

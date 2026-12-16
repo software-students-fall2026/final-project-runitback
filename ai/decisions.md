@@ -408,3 +408,12 @@ to agree on coordinating writes across real expenses and memberships.
 A corrupt reservation could inflate the available amount. Codex added
 checks to return `503 unavailable` before a write if the saved group data is
 invalid. The backend unit tests exercise this with a synchronized test store.
+
+## December 16, 2026 — Theo's protected repayment routes
+
+Theo approved testing a Flask blueprint with injected session, membership
+and store checks. This lets the team exercise the full request flow without
+copying unfinished account code or enabling production writes before the
+owners agree on atomic updates. Balances, repayment limits and departure
+checks use the same active bills. Deleted expense markers preserve submission
+keys and must never create debt.

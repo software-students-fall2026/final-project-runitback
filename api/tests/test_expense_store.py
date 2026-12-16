@@ -214,3 +214,35 @@ def test_failed_recalculation_does_not_write():
     with pytest.raises(ValueError, match="invalid_split_total"):
         store.edit_expense(collection, current, A, 1, {"amount_cents": 1100})
     collection.update_one.assert_not_called()
+
+
+def test_delete():
+    """Require creator, group, ID and version for deletion too."""
+    collection = Mock()
+    current = saved_dinner()
+    with pytest.raises(store.ExpenseWriteError, match="forbidden"):
+        store.delete_expense(collection, current, B, 1)
+    collection.delete_one.assert_not_called()
+    collection.delete_one.return_value.deleted_count = 1
+    store.delete_expense(collection, current, A, 1)
+    collection.delete_one.assert_called_once_with(
+        {key: current[key] for key in ("_id", "group_id", "creator_id", "version")}
+    )
+
+
+def test_stale_delete():
+    """A concurrent edit prevents a stale deletion."""
+    collection = Mock()
+    collection.delete_one.return_value.deleted_count = 0
+    with pytest.raises(store.ExpenseWriteError, match="expense_conflict") as error:
+        store.delete_expense(collection, saved_dinner(), A, 1)
+    assert error.value.status == 409
+
+
+def test_delete_timeout():
+    """Even a delete with a lost reply must not be replayed."""
+    collection = Mock()
+    collection.delete_one.side_effect = NetworkTimeout("internal")
+    with pytest.raises(store.ExpenseWriteError, match="expense_reload_required"):
+        store.delete_expense(collection, saved_dinner(), A, 1)
+    collection.delete_one.assert_called_once()

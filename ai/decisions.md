@@ -283,3 +283,6 @@ rules await team agreement.
 Brian chose one conditional update. Include creator, group and expected
 version in the write filter because another edit can land after the read.
 Keep existing allocations for unchanged split inputs, including older ties.
+
+Brian extended the same check to deletion so a stale page cannot erase a
+newer edit. Current group access must still be checked before calling the store.

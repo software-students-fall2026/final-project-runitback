@@ -181,3 +181,7 @@ invalid versions return 400 `invalid_version`. A different creator receives
 `expense_conflict`. Reload before editing again. On success one conditional
 update saves the edited fields, allocations, update time and next version.
 Switching to a different custom split requires its new values.
+
+Deletion also requires `expected_version` and the creator. A stale delete
+returns the same 409 as a stale edit. These operations are internal. No
+expense routes are enabled until authentication and membership checks exist.

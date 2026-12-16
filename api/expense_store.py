@@ -123,3 +123,11 @@ def edit_expense(collection, current, actor_id, expected_version, changes):
     if result.matched_count == 0:
         raise ExpenseWriteError("expense_conflict", 409)
     return {**query, "created_at": current["created_at"], **fields}
+
+
+def delete_expense(collection, current, actor_id, expected_version):
+    """An older page cannot delete a bill that has since changed."""
+    query = _write_filter(current, actor_id, expected_version)
+    result = _write_once(collection.delete_one, query)
+    if result.deleted_count == 0:
+        raise ExpenseWriteError("expense_conflict", 409)

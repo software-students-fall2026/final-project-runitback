@@ -250,3 +250,92 @@ by leaving their ID out of the selection.
 Brian requested an edit check using the shared dinner. Recalculating from
 the current inputs avoids carrying a prior rounding decision into the next
 allocation. Tests keep the original request and allocations for comparison.
+
+## December 15, 2026 — Brian's expense input validation
+
+Brian chose to validate the full input separately from rendering a saved
+expense. The validator calls the existing calculator so clients cannot
+supply allocations or introduce different rounding rules. Check payer IDs
+with the same rule as participants. A payer may cover other people without
+owing a share. Session validation belongs to Mihir's helper. Confirm Yash's
+group fields before implementing membership checks.
+
+Brian requested separate serialization. Return only documented fields
+instead of exposing every field in a MongoDB document. Preserve stored
+allocations on reads so a future rounding change cannot alter past balances.
+Convert audit times to UTC while keeping the expense date unchanged for
+monthly reports.
+
+## December 15, 2026 — Brian's expense persistence
+
+Brian chose an integer version starting at one. A version can be compared
+exactly without relying on timestamp precision. Store all allocations with
+the expense so the amount and shares can change together.
+
+Brian limited the no-retry rule to expense application code. A timeout can
+hide a successful write. Require a reload and leave the shared PyMongo
+client unchanged so the other features keep their existing behavior.
+
+Read history by group ID. Filtering allocations by current membership would
+change past debts when somebody leaves. The read-only history and departure
+rules await team agreement.
+
+Brian chose one conditional update. Include creator, group and expected
+version in the write filter because another edit can land after the read.
+Keep existing allocations for unchanged split inputs, including older ties.
+
+Brian extended the same check to deletion so a stale page cannot erase a
+newer edit. Current group access must still be checked before calling the store.
+
+Exercise the real MongoDB filters in the existing isolated Compose check.
+A simulated lost response after an actual update covers the case that a
+mocked failure before writing cannot demonstrate.
+
+## December 15, 2026 — Brian's provisional access rules
+
+Brian adopted API.md as the working contract while awaiting teammate input.
+These are his provisional decisions. Use ObjectIds for the group owner and
+members. Require current membership on every expense request and creator
+ownership for changes. Keep past bills readable by current members, but
+freeze all changes when the saved payer or a participant is no longer a
+member. This avoids changing a former member's obligations after departure.
+
+Brian assigned the zero-balance and no-pending-repayment checks to group
+departure and removal. This keeps departure policy outside expense math.
+
+The group and expense are separate documents. An edit authorized just
+before a removal can land afterward, even changing a departing member's
+balance after the zero-balance check. For the classroom MVP, defer strict
+coordination while the routes are disabled. Before enabling concurrent
+removal with real users, revisit a design where removal and expense writes
+both conditionally update the same group record inside transactions. That
+would require a transaction-capable deployment and coordination across the
+group and expense features. Reading membership twice cannot guarantee it.
+
+PR #7 still checks the session inside the account route. Brian chose to
+test the expense blueprint with an injected validator and leave production
+registration disabled until Mihir's shared validator is available. This
+avoids a second implementation of bearer tokens and session expiry.
+
+Brian authorized independent balance calculations while the shared session
+helper is pending. Use each saved allocation and confirmed repayment once,
+without rerunning split logic or maintaining stored totals. Group access,
+payment confirmation and departure decisions remain separate.
+
+## December 16, 2026 — Brian's split calculator regression review
+
+An independent review exposed two gaps despite full statement coverage.
+The invalid-input tests called `validate_expense` directly, so removing
+its call from `calculate_split` left all 46 split tests green. Brian
+approved testing invalid amounts, invalid IDs and duplicate participants
+through the same public calculator that expense requests use.
+
+Python considers 334.0 equal to 334. Comparing totals and allocations by
+ID therefore missed float results in ordinary equal and exact splits.
+The large-number test caught some precision loss, but could not establish
+the result type. The shared allocation check now requires integer cents
+for every row, including zero shares, and excludes booleans.
+
+In isolated copies, skipping validation now fails 14 tests. Returning floats
+in just one mode fails two tests for equal splits and one each for exact,
+percentage and weighted splits. All 46 pass with the unchanged calculator.

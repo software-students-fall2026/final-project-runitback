@@ -1,14 +1,14 @@
 {% extends "base.html" %}
+{% from "group_members.html" import group_icon %}
 {% block title %}Your account{% endblock %}
 {% block content %}
-  <div class="status"><span aria-hidden="true">✓</span> Signed in</div>
+  <div class="profile" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></div>
   <h1 id="page-title">Your account</h1>
-  <p class="subtitle">You’re logged in to RunItBack.</p>
   {% if group_navigation %}
-  <p class="subtitle"><a href="{{ url_for('group_pages.groups') }}">Your groups</a></p>
+  <p class="subtitle account-groups"><a class="home" href="{{ url_for('group_pages.groups') }}">Your groups</a></p>
   {% endif %}
   <form method="post" action="{{ url_for('auth.logout') }}">
     <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
-    <button type="submit">Log out <span aria-hidden="true">→</span></button>
+    <button type="submit" class="logout">{{ group_icon('logout') }} Log out</button>
   </form>
 {% endblock %}

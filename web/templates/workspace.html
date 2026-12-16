@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}{% endblock %} · RunItBack</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename=page_style) }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='group_nav.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='site_header.css') }}">
+    {% block before_ui %}{% endblock %}
+    {% include "ui.html" %}
+    {% block assets %}{% endblock %}
+  </head>
+  <body>
+    {% include "site_header.html" %}
+    {% set workspace = group and group.id and group_navigation %}
+    {% if workspace %}
+      {% from "group_members.html" import group_icon %}
+      <div class="groupWorkspace">
+        <nav class="switchList" id="group-switcher" aria-label="Your groups" hidden>
+          <div class="groupListHead">
+            Groups
+            <a href="{{ url_for('group_pages.groups') }}" title="Manage groups" aria-label="Manage groups">
+              {{ group_icon('manage') }}
+            </a>
+          </div>
+        </nav>
+    {% endif %}
+    <main class="{{ main_class }}">
+      {% include "group_nav.html" %}
+      {% block content %}{% endblock %}
+    </main>
+    {% if workspace %}</div>{% endif %}
+  </body>
+</html>

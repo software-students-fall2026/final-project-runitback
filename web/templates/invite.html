@@ -1,22 +1,25 @@
 {% extends "group_base.html" %}
 {% block title %}Join a group{% endblock %}
 {% block content %}
-  <h1>Join a group</h1>
-  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-  {% if code %}
-    <p>You’re about to join with invite code <code>{{ code }}</code>.</p>
-    <form method="post" action="{{ url_for('group_pages.resume') }}">
-      <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
-      <input type="hidden" name="code" value="{{ code }}">
-      <button type="submit">Join group</button>
-    </form>
-  {% else %}
-    <form method="get" action="{{ url_for('group_pages.invite') }}">
-      <label for="code">Invite code</label>
-      <div class="row">
-        <input id="code" name="code" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
-        <button type="submit">Continue</button>
-      </div>
-    </form>
-  {% endif %}
+  <section class="group-confirmation">
+    <h1>Join a group</h1>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    {% if code %}
+      <p>Invite code <code>{{ code }}</code>.</p>
+      <form method="post" action="{{ url_for('group_pages.resume') }}">
+        <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
+        <input type="hidden" name="code" value="{{ code }}">
+        <button type="submit">Join group</button>
+      </form>
+    {% else %}
+      <form method="get" action="{{ url_for('group_pages.invite') }}">
+        <label for="code">Invite code</label>
+        <div class="row">
+          <input id="code" name="code" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+          <button type="submit">Continue</button>
+        </div>
+      </form>
+    {% endif %}
+    {% if session.user_id %}<a class="cancel" href="{{ url_for('group_pages.groups') }}">Cancel</a>{% endif %}
+  </section>
 {% endblock %}

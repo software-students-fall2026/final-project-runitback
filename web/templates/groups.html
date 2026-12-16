@@ -1,56 +1,75 @@
 {% extends "group_base.html" %}
+{% from "group_members.html" import group_icon, member_face, members_dialog with context %}
 {% block title %}Your groups{% endblock %}
 {% block content %}
-  <h1>Your groups</h1>
+  <div class="groups-heading">
+    <h1>Your groups</h1>
+    <button type="button" class="group-secondary" data-open-dialog="join-group" aria-haspopup="dialog" hidden>{{ group_icon('link') }} Join with code</button>
+  </div>
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-  <div class="forms">
+  <div class="groups-grid">
+    {% for group in groups %}
+      <article class="group-card" data-group-id="{{ group.id }}" data-group-name="{{ group.name }}"
+                  data-expenses-url="{{ url_for('expense_pages.history', group_id=group.id) }}"
+                  data-balances-url="{{ url_for('balance_pages.balances', group_id=group.id) }}"
+                  data-insights-url="{{ url_for('group_pages.insights', group_id=group.id) }}">
+        <div class="group-card-title" data-rename-card>
+          <h2><a href="{{ url_for('expense_pages.history', group_id=group.id) }}">{{ group.name }}</a></h2>
+          <button type="button" class="group-icon" data-rename title="Rename {{ group.name }}" aria-label="Rename {{ group.name }}" hidden>{{ group_icon('edit') }}</button>
+          <details class="rename-fallback" data-rename-fallback>
+            <summary>Rename</summary>
+            <form method="post" class="group-rename-form" action="{{ url_for('group_pages.rename', group_id=group.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
+              <label class="group-sr" for="name-{{ group.id }}">Group name</label>
+              <input id="name-{{ group.id }}" name="name" value="{{ group.name }}" maxlength="60" required>
+              <button type="submit" class="group-icon" title="Save name" aria-label="Save name">{{ group_icon('save') }}</button>
+              <button type="button" class="group-icon" data-cancel-rename title="Cancel rename" aria-label="Cancel rename" hidden>{{ group_icon('close') }}</button>
+            </form>
+          </details>
+        </div>
+        <ul class="members" aria-label="Members">
+          {% for member in group.members %}
+            {% set member_name = member.username if member.username is string else 'Member' %}
+            {% set owner = member.id == group.owner_id %}
+            <li>{{ member_face(member_name, owner, loop.index0) }}<span>{{ member_name }}</span>{% if owner %}<span class="group-sr">Owner</span>{% endif %}</li>
+          {% endfor %}
+        </ul>
+        <div class="group-card-actions">
+          {% set invite_url = url_for('group_pages.invite', code=group.invite_code, _external=True) %}
+          <button type="button" class="group-secondary group-code" data-copy-invite="{{ group.invite_code }}" title="Copy invite code {{ group.invite_code }}" aria-label="Copy invite code {{ group.invite_code }}" hidden>{{ group_icon('copy', 16) }} <span>{{ group.invite_code }}</span></button>
+          <button type="button" class="group-icon copyLink" data-copy-invite="{{ invite_url }}" title="Copy invite link" aria-label="Copy invite link" hidden>{{ group_icon('link') }}</button>
+          <button type="button" class="group-icon group-manage" data-open-dialog="manage-{{ group.id }}" aria-haspopup="dialog" title="Manage {{ group.name }}" aria-label="Manage {{ group.name }}" hidden>{{ group_icon('manage') }}</button>
+          <div class="manage-fallback" data-manage-fallback>
+            <a href="{{ invite_url }}">Invite {{ group.invite_code }}</a>
+            {% if session.user_id == group.owner_id %}
+              {% for member in group.members if member.id != group.owner_id %}
+                <a href="{{ url_for('group_pages.remove', group_id=group.id, user_id=member.id) }}">Remove {{ member.username }}</a>
+              {% endfor %}
+              <a href="{{ url_for('group_pages.delete', group_id=group.id) }}">Delete group</a>
+            {% else %}
+              <a href="{{ url_for('group_pages.remove', group_id=group.id, user_id=session.user_id) }}">Leave group</a>
+            {% endif %}
+          </div>
+          <output class="copy-status" data-copy-status></output>
+        </div>
+        {{ members_dialog(group, invite_url) }}
+      </article>
+    {% endfor %}
+    <button type="button" class="new-group" data-open-dialog="create-group" aria-haspopup="dialog" hidden>{{ group_icon('add', 28) }} Create group</button>
+  </div>
+  <div class="group-fallback" data-form-dialog="create-group" data-dialog-title="Create group">
     <form method="post" action="{{ url_for('group_pages.groups') }}">
       <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
-      <label for="name">New group</label>
-      <div class="row">
-        <input id="name" name="name" value="{{ name }}" maxlength="60" placeholder="Weekend trip" required>
-        <button type="submit">Create</button>
-      </div>
-    </form>
-    <form method="get" action="{{ url_for('group_pages.invite') }}">
-      <label for="code">Have an invite code?</label>
-      <div class="row">
-        <input id="code" name="code" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
-        <button type="submit" class="secondary">Continue</button>
-      </div>
+      <label for="name">Group name</label>
+      <input id="name" name="name" value="{{ name }}" maxlength="60" required>
+      <button type="submit">Create</button>
     </form>
   </div>
-  {% for group in groups %}
-    <article>
-      <h2>{{ group.name }}</h2>
-      {% include "group_nav.html" %}
-      <ul class="members" aria-label="Members">
-        {% for member in group.members %}
-          <li>{{ member.username }}{% if member.id == group.owner_id %} <small>owner</small>{% elif session.user_id == group.owner_id %} <a href="{{ url_for('group_pages.remove', group_id=group.id, user_id=member.id) }}" aria-label="Remove {{ member.username }}">Remove</a>{% endif %}</li>
-        {% endfor %}
-      </ul>
-      <dl>
-        <dt>Invite code</dt><dd><code>{{ group.invite_code }}</code></dd>
-        <dt>Invite link</dt><dd><code>{{ url_for('group_pages.invite', code=group.invite_code, _external=True) }}</code></dd>
-      </dl>
-      <details>
-        <summary>Rename</summary>
-        <form method="post" action="{{ url_for('group_pages.rename', group_id=group.id) }}">
-          <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
-          <label for="name-{{ group.id }}">Group name</label>
-          <div class="row">
-            <input id="name-{{ group.id }}" name="name" value="{{ group.name }}" maxlength="60" required>
-            <button type="submit" class="secondary">Save</button>
-          </div>
-        </form>
-      </details>
-      {% if session.user_id == group.owner_id %}
-        <p class="leave"><a href="{{ url_for('group_pages.delete', group_id=group.id) }}">Delete group</a></p>
-      {% else %}
-        <p class="leave"><a href="{{ url_for('group_pages.remove', group_id=group.id, user_id=session.user_id) }}">Leave group</a></p>
-      {% endif %}
-    </article>
-  {% else %}
-    {% if not error %}<p class="empty">You’re not in any groups yet. Create one or enter an invite code.</p>{% endif %}
-  {% endfor %}
+  <div class="group-fallback" data-form-dialog="join-group" data-dialog-title="Join with code">
+    <form method="get" action="{{ url_for('group_pages.invite') }}">
+      <label for="code">Invite code</label>
+      <input id="code" name="code" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+      <button type="submit">Continue</button>
+    </form>
+  </div>
 {% endblock %}

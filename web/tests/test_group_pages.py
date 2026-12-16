@@ -41,14 +41,21 @@ def test_navigation(http, signed_in):
     with patch("web.group_pages.list_groups", return_value=[GROUP]):
         result = signed_in.get("/groups")
     assert result.status_code == 200 and result.cache_control.no_store
+    assert f'href="/groups/{GID}/expenses"' in result.text
+    assert result.text.index("data-group-id=") < result.text.index('class="new-group"')
+    assert result.text.count('class="group-dialog"') == 1
     for suffix in ("balances", "expenses", "insights"):
-        assert f"/groups/{GID}/{suffix}" in result.text
+        assert f'data-{suffix}-url="/groups/{GID}/{suffix}"' in result.text
     get.return_value.json.return_value = GROUP
     with patch("web.expense_pages.list_expenses", return_value=[]):
         page = signed_in.get(f"/groups/{GID}/expenses")
         assert get.call_args.kwargs["headers"] == {"Authorization": "Bearer dummy"}
         assert not get.call_args.kwargs["allow_redirects"]
         assert page.status_code == 200 and 'name="csrf_token"' in page.text
+        assert 'id="group-switcher"' in page.text
+        assert 'data-current-tab="expenses"' in page.text
+        assert 'aria-label="View 1 member"' in page.text
+        assert f'data-expense-balance-url="/groups/{GID}/balances"' in page.text
         assert "dummy" not in page.text
     get.reset_mock()
     assert signed_in.post(f"/groups/{GID}/expenses").status_code == 400
@@ -69,7 +76,7 @@ def test_shared_header(http, signed_in, page):
     headers = re.findall(r"<header.*?</header>", text, re.S)
     assert len(headers) == 1 and "site_header.css" in text
     assert "<svg" in headers[0] and "RunItBack" in headers[0]
-    assert re.findall(r'href="([^"]+)"', headers[0]) == ["/", "/groups", "/account"]
+    assert re.findall(r'href="([^"]+)"', headers[0]) == ["/groups", "/account"]
 
 
 @patch("web.group_pages.requests.Session")

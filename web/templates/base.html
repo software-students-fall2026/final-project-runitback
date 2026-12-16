@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123e35">
+  <title>{% block title %}{% endblock %} · RunItBack</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='auth.css') }}">
+</head>
+<body>
+  <main class="shell">
+    <section class="intro" aria-label="RunItBack">
+      <a class="brand" href="{{ url_for('index') }}">
+        <svg width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <rect width="36" height="36" rx="11" fill="currentColor"/>
+          <path d="M10 16a8 8 0 0 1 13-5l3 3m0-6v6h-6m6 6a8 8 0 0 1-13 5l-3-3m0 6v-6h6" stroke="#123e35" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        RunItBack
+      </a>
+      <div class="pitch">
+        <p class="eyebrow">Shared expenses</p>
+        <p class="headline">Good times.<br><span>Fair splits.</span></p>
+        <p class="description">From dinner with friends to a weekend away, keep track of who paid and who owes what.</p>
+      </div>
+      <div class="receipt" aria-hidden="true">
+        <div class="receipt-top"><span>Friday dinner</span><strong>$84.00</strong></div>
+        <div class="receipt-bottom">
+          <div class="avatars"><span>A</span><span>J</span><span>M</span></div>
+          <span>$28.00 each</span>
+        </div>
+      </div>
+    </section>
+    <section class="panel" aria-labelledby="page-title">
+      <div class="content">
+        {% block content %}{% endblock %}
+      </div>
+    </section>
+  </main>
+</body>
+</html>

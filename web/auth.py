@@ -1,0 +1,201 @@
+"""Account service interface and authentication routes."""
+
+from functools import wraps
+import re
+import secrets
+from typing import Protocol
+
+from flask import (
+    Blueprint,
+    abort,
+    current_app,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
+
+_USERNAME = re.compile(r"[a-z0-9_]{3,32}", re.ASCII)
+_INVITE = re.compile(r"[A-Za-z0-9_-]{1,128}", re.ASCII)
+
+auth = Blueprint("auth", __name__)
+
+
+class AccountService(Protocol):
+    """Storage contract for normalized usernames and credentials."""
+
+    def register(self, username: str, password: str) -> str | None:
+        """Return a new user ID, or None for a duplicate username."""
+        ...
+
+    def authenticate(self, username: str, password: str) -> str | None:
+        """Return the user ID for valid credentials, otherwise None."""
+        ...
+
+    def issue_session(self, user_id: str) -> str:
+        """Create a revocable session for the authenticated identity."""
+
+    def valid_session(self, user_id: str, token: str) -> bool:
+        """Verify session ownership and expiry."""
+
+    def revoke_session(self, token: str) -> None:
+        """Invalidate this session across web workers."""
+
+
+def _forget_identity():
+    """Revoke a previous browser identity even if account switching fails."""
+    token = session.pop("session_id", None)
+    session.pop("user_id", None)
+    accounts = current_app.extensions["accounts"]
+    if token and accounts is not None:
+        accounts.revoke_session(token)
+
+
+def _new_token() -> str:
+    """Issue a fresh session-bound CSRF token."""
+    token = secrets.token_urlsafe(32)
+    session["csrf_token"] = token
+    return token
+
+
+@auth.before_request
+def protect_forms() -> None:
+    """Initialize form tokens on GET and validate every POST."""
+    if request.method == "GET":
+        if not session.get("csrf_token"):
+            _new_token()
+        return
+    if request.method == "POST":
+        expected = session.get("csrf_token")
+        supplied = request.form.get("csrf_token", "")
+        if (
+            not isinstance(expected, str)
+            or not expected
+            or not supplied.isascii()
+            or not secrets.compare_digest(expected, supplied)
+        ):
+            abort(400, description="This form expired. Reload the page and try again.")
+
+
+@auth.after_request
+def prevent_caching(response):
+    """Keep account pages and form tokens out of browser caches."""
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def _form(signing_up: bool, error: str | None = None, status: int = 200):
+    """Render the appropriate form without echoing passwords."""
+    return (
+        render_template(
+            "auth.html",
+            signing_up=signing_up,
+            error=error,
+            username=request.form.get("username", "").strip()[:32],
+        ),
+        status,
+    )
+
+
+def _start_session(user_id: str):
+    """Replace prior session state and retain only a safe invitation token."""
+    invite = session.get("pending_invite")
+    session.clear()
+    session["session_id"] = current_app.extensions["accounts"].issue_session(user_id)
+    session["user_id"] = user_id
+    _new_token()
+    if isinstance(invite, str) and _INVITE.fullmatch(invite):
+        session["pending_invite"] = invite
+        return redirect("/invite/resume")
+    return redirect(url_for("auth.account"))
+
+
+def _credentials(signing_up: bool):
+    """Validate credentials and delegate account operations to storage."""
+    if request.method == "GET":
+        return _form(signing_up)
+
+    _forget_identity()
+    accounts: AccountService | None = current_app.extensions["accounts"]
+    if accounts is None:
+        return _form(
+            signing_up, "Accounts are temporarily unavailable. Try again later.", 503
+        )
+
+    raw_username = request.form.get("username", "").strip()
+    username = raw_username.lower()
+    password = request.form.get("password", "")
+    valid_name = raw_username.isascii() and _USERNAME.fullmatch(username)
+    valid_password = 12 <= len(password) <= 128
+    if not signing_up:
+        identity = (
+            accounts.authenticate(username, password)
+            if valid_name and valid_password
+            else None
+        )
+        if not identity:
+            return _form(False, "Incorrect username or password.", 401)
+        return _start_session(identity)
+    return _register(accounts, username, password, valid_name)
+
+
+def _register(accounts, username, password, valid_name):
+    """Apply signup policy before contacting the account service."""
+    if not valid_name:
+        return _form(True, "Use 3–32 letters, numbers or underscores.", 400)
+    if not 12 <= len(password) <= 128:
+        return _form(True, "Use a password with 12–128 characters.", 400)
+    if password != request.form.get("password_confirmation"):
+        return _form(True, "Your passwords do not match. Try again.", 400)
+    user_id = accounts.register(username, password)
+    if user_id is None:
+        return _form(True, "That username is taken. Choose another one.", 409)
+    return _start_session(user_id)
+
+
+@auth.route("/signup", methods=["GET", "POST"])
+def signup():
+    """Register a new account."""
+    return _credentials(True)
+
+
+@auth.route("/login", methods=["GET", "POST"])
+def login():
+    """Authenticate an existing account."""
+    return _credentials(False)
+
+
+@auth.post("/logout")
+def logout():
+    """End the current session."""
+    _forget_identity()
+    session.clear()
+    return redirect(url_for("auth.login"))
+
+
+def login_required(view):
+    """Require a signed-in identity without deciding group permissions."""
+
+    @wraps(view)
+    def protected(*args, **kwargs):
+        accounts = current_app.extensions["accounts"]
+        user_id = session.get("user_id")
+        if (
+            not user_id
+            or accounts is None
+            or not accounts.valid_session(user_id, session.get("session_id", ""))
+        ):
+            session.pop("user_id", None)
+            session.pop("session_id", None)
+            return redirect(url_for("auth.login"))
+        return view(*args, **kwargs)
+
+    return protected
+
+
+@auth.get("/account")
+@login_required
+def account():
+    """Display the protected account page."""
+    return render_template("account.html")

@@ -61,3 +61,12 @@ def test_unexpected_response(get, client, status, body):
     response.raw = BytesIO(body)
     get.return_value = response
     assert b"Backend API: Unavailable" in client.get("/").data
+
+
+@patch("web.app.requests.get")
+def test_web_health(get, client):
+    """The container can check web liveness while the API is offline."""
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.get_json() == {"status": "ok"}
+    get.assert_not_called()

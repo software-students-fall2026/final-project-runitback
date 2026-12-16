@@ -18,6 +18,12 @@ expect 503 and `{"ready":false}`. The web page can still show Connected
 because it checks the API process. Run `.venv/bin/python -m pytest api/tests/test_ready.py`
 from the root in the combined environment to test failure and recovery.
 
+## Check web liveness
+
+`GET /health` on port 5001 returns HTTP 200 and `{"status":"ok"}` even
+when the API is unavailable. The status page at `/` checks API connectivity.
+Run `web/.venv/bin/python -m pytest web/tests/test_app.py` from the root.
+
 ## Run locally
 
 Use Python 3.12 and two terminals. Start each in the repository root.

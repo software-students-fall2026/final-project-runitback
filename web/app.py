@@ -11,6 +11,11 @@ def create_app():
     app = Flask(__name__)
     api_url = os.getenv("API_URL", "http://127.0.0.1:5002").rstrip("/")
 
+    @app.get("/health")
+    def health():
+        """Report web process liveness."""
+        return {"status": "ok"}
+
     @app.get("/")
     def index():
         """Check the API on each page load."""

@@ -181,3 +181,9 @@ PyMongo client following the course example's MONGO_URI and MONGO_DBNAME
 configuration. A separate readiness probe detects outages and recovery
 while preserving the existing health check. Since the two applications
 now have different dependencies, combined tests install both sets.
+
+## December 15, 2026 — Brian's web liveness check
+
+Brian reused the /health handler from Mihir's PR #2 at b94f453. An API
+outage should leave the web process healthy so it can report the outage.
+The web test verifies that checking liveness makes no API request.

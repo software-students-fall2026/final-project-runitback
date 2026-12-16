@@ -141,7 +141,7 @@ def _start_session(user_id: str):
 
 def _credentials(signing_up: bool):
     """Validate credentials and delegate account operations to storage."""
-    if request.method == "GET":
+    if request.method != "POST":
         return _form(signing_up)
 
     _forget_identity()

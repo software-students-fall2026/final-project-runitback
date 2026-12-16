@@ -259,3 +259,9 @@ supply allocations or introduce different rounding rules. Check payer IDs
 with the same rule as participants. A payer may cover other people without
 owing a share. Session validation belongs to Mihir's helper. Confirm Yash's
 group fields before implementing membership checks.
+
+Brian requested separate serialization. Return only documented fields
+instead of exposing every field in a MongoDB document. Preserve stored
+allocations on reads so a future rounding change cannot alter past balances.
+Convert audit times to UTC while keeping the expense date unchanged for
+monthly reports.

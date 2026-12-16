@@ -2,11 +2,13 @@
 
 import json
 from copy import deepcopy
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
+from bson import BSON, ObjectId
 
-from api.expenses import validate_expense_request
+from api.expenses import serialize_expense, validate_expense_request
 
 DINNER = json.loads(
     (Path(__file__).resolve().parents[2] / "tests/dinner.json").read_text(
@@ -117,3 +119,60 @@ def test_invalid_request(changes, error):
     """Forward split errors and reject fields that cannot be stored."""
     with pytest.raises(ValueError, match=error):
         validate_expense_request({**REQUEST, **changes})
+
+
+def _stored_dinner():
+    """Use the same BSON types a MongoDB read would return."""
+    doc = deepcopy(DINNER["expense"])
+    doc["_id"] = ObjectId(doc.pop("id"))
+    for key in ("creator_id", "group_id", "payer_id"):
+        doc[key] = ObjectId(doc[key])
+    doc["participant_ids"] = [ObjectId(uid) for uid in doc["participant_ids"]]
+    for row in doc["allocations"]:
+        row["user_id"] = ObjectId(row["user_id"])
+    return doc
+
+
+def test_serialize_dinner():
+    """Return the exact public example and omit internal fields at both levels."""
+    doc = _stored_dinner()
+    doc["internal"] = "private"
+    doc["allocations"][0]["internal"] = True
+    stored = BSON.encode(doc).decode()
+    before = deepcopy(stored)
+    result = serialize_expense(stored)
+    assert json.loads(json.dumps(result)) == DINNER["expense"]
+    result["participant_ids"].clear()
+    result["allocations"][0]["amount_cents"] = 0
+    assert stored == before
+
+
+def test_serialize_timestamps():
+    """A UTC audit timestamp may fall on a different day than the dinner."""
+    doc = _stored_dinner()
+    doc["created_at"] = datetime(2026, 12, 15, 23, 30, tzinfo=timezone.utc)
+    stored = BSON.encode(doc).decode()
+    assert stored["created_at"].tzinfo is None
+    created = serialize_expense(stored)
+    assert created["created_at"] == "2026-12-15T23:30:00Z"
+    assert "updated_at" not in created
+    stored["updated_at"] = datetime.fromisoformat("2026-12-15T21:00:00-05:00")
+    edited = serialize_expense(stored)
+    assert edited["updated_at"] == "2026-12-16T02:00:00Z"
+    assert edited["expense_date"] == "2026-12-15"
+
+
+def test_serialize_saved_split():
+    """A read preserves saved cents and makes a fresh copy of custom inputs."""
+    doc = _stored_dinner()
+    doc["split_type"] = "shares"
+    doc["split_values"] = {A: 1, B: 1, C: 1}
+    # A historical bill can use a different tiebreaker.
+    doc["allocations"][0]["amount_cents"] = 333
+    doc["allocations"][2]["amount_cents"] = 334
+    stored = BSON.encode(doc).decode()
+    result = serialize_expense(stored)
+    assert [row["amount_cents"] for row in result["allocations"]] == [333, 333, 334]
+    assert result["split_values"] == {A: 1, B: 1, C: 1}
+    result["split_values"].clear()
+    assert stored["split_values"] == {A: 1, B: 1, C: 1}

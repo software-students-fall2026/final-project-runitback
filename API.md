@@ -145,3 +145,14 @@ The function returns fresh fields with calculated allocations. It raises
 allocations, creator, group, timestamps or extra fields. The caller still
 needs to authenticate the actor and check group membership, including the
 payer and participants. This helper does not expose a route.
+
+## Returning a saved expense
+
+`serialize_expense(document)` maps MongoDB `_id` to `id` and converts
+ObjectId references to strings, including participant and allocation IDs.
+The keys of `split_values` remain strings because BSON field names are
+strings. Use the saved allocations when reading an expense.
+
+The dinner example shows the public expense fields without audit timestamps.
+When present, `created_at` and `updated_at` are UTC timestamps ending in
+`Z`. The separate `expense_date` stays a calendar date for insights.

@@ -1,6 +1,6 @@
-"""Validate complete expense requests independently of HTTP and storage."""
+"""Validate expense requests and serialize saved expenses for JSON."""
 
-from datetime import date
+from datetime import date, timezone
 
 from api.splits import calculate_split, is_user_id
 
@@ -55,4 +55,36 @@ def validate_expense_request(data):
     if values:
         result["split_values"] = values.copy()
     result["allocations"] = allocations
+    return result
+
+
+def _utc_timestamp(value):
+    """PyMongo returns naive UTC datetimes by default."""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def serialize_expense(document):
+    """Expose only public fields, using the allocations saved with the bill."""
+    result = {
+        "id": str(document["_id"]),
+        "group_id": str(document["group_id"]),
+        "creator_id": str(document["creator_id"]),
+        "description": document["description"],
+        "expense_date": document["expense_date"],
+        "amount_cents": document["amount_cents"],
+        "payer_id": str(document["payer_id"]),
+        "split_type": document["split_type"],
+        "participant_ids": [str(uid) for uid in document["participant_ids"]],
+        "allocations": [
+            {"user_id": str(row["user_id"]), "amount_cents": row["amount_cents"]}
+            for row in document["allocations"]
+        ],
+    }
+    if "split_values" in document:
+        result["split_values"] = document["split_values"].copy()
+    for field in ("created_at", "updated_at"):
+        if field in document:
+            result[field] = _utc_timestamp(document[field])
     return result

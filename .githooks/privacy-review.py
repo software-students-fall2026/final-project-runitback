@@ -13,6 +13,30 @@ def git(*args):
     return subprocess.check_output(["git", *args])
 
 
+# Outside developer context, marker names also occur in test code and prose.
+# Recognize actual delimiter lines and references to dated memory files.
+MEMORY_EVIDENCE = re.compile(
+    r"^[ \t=]*MEMORY_SUMMARY (?:BEGINS|ENDS)[ \t=\r]*$"
+    r"|/rollout_summaries/\d{4}-"
+    r"""|^[^"'\n]*?(?:^|[ \t]|=["'])rollout_summaries/\d{4}-""",
+    re.MULTILINE,
+)
+
+
+def contains_memory(value):
+    """Inspect nested message parts, events and tool results without logging them."""
+    if isinstance(value, dict):
+        if value.get("role") == "developer" and re.search(
+            r"rollout_summaries/\d{4}-|MEMORY_SUMMARY (?:BEGINS|ENDS)",
+            str(value.get("content")),
+        ):
+            return True
+        return any(contains_memory(item) for item in value.values())
+    if isinstance(value, list):
+        return any(contains_memory(item) for item in value)
+    return isinstance(value, str) and MEMORY_EVIDENCE.search(value) is not None
+
+
 def review(tip, previous, remote):
     """Check each outgoing transcript version before requiring human review."""
     exclude = [f"^{previous}"] if previous else ["--not", f"--remotes={remote}"]
@@ -32,14 +56,7 @@ def review(tip, previous, remote):
             for line in content.split("\n"):
                 if not line:
                     continue
-                payload = json.loads(line).get("payload")
-                if not isinstance(payload, dict) or payload.get("role") != "developer":
-                    continue
-                context = str(payload.get("content"))
-                if re.search(
-                    r"rollout_summaries/\d{4}-|MEMORY_SUMMARY (?:BEGINS|ENDS)",
-                    context,
-                ):
+                if contains_memory(json.loads(line)):
                     sys.exit(
                         f"Review private memory in blob {oid.decode()}. Push stopped."
                     )

@@ -130,3 +130,7 @@ Brian accepted Mihir's findings and requested three isolated changes.
   upstream-tracking argument orders in the project rules and test them with
   the policy evaluator. Keep the hooks as independent checks because prefixes
   cannot cover arbitrary arguments. Global settings stay unchanged.
+- A developer-only check missed memory delimiters in messages and tool
+  results. Inspect nested records, retaining the stricter developer check.
+  Matching every mention would also block legitimate test code and review
+  discussion. Keep historical blob screening and human review of each version.

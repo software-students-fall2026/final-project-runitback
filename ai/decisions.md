@@ -202,3 +202,13 @@ port 8080 from PR #2. A recursive copy supports the existing templates
 and future auth files without requiring unfinished modules at build time.
 Mihir owns the auth routes and adapter. Reconcile the status page with
 his login redirect when integrating the two versions of the root route.
+
+## December 15, 2026 — Brian's feature packaging review
+
+Brian asked whether new modules would run from a clean checkout. In the
+first local builds, the API copied only top-level Python files and web
+listed individual modules and templates. Nested imports failed in both.
+The reviewed Dockerfiles copy filtered service directories recursively.
+The regression test checks imports, assets and dummy secret exclusions
+without accessing real configuration. Dependencies install before the
+source copy so code changes can reuse that layer.

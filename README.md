@@ -38,6 +38,25 @@ Run `docker build -t runitback-web:local web` from the root, then
 Check `curl -i http://127.0.0.1:5001/health` from another terminal.
 The standalone container has no API service at its default loopback address.
 
+## Add a feature to either image
+
+Each build copies its service directory recursively into `/app/api` or
+`/app/web` after installing that service's requirements. Keep feature code
+and assets inside the owning directory. A package such as
+`api/features/bills/routes.py` can use `__init__.py` files in both package
+directories and be imported as `api.features.bills.routes`. Register new
+routes in the app factory. Copying a file alone does not register a route.
+
+Add dependencies to the owning `requirements.txt`. Rebuild with
+the image build commands above after changes. Each service's `.dockerignore` excludes tests, virtual
+environments, caches and common secret files. Other files within that
+service can be included even if Git ignores them. Keep private files out
+of the build context and configuration in environment variables.
+
+Run `sh tests/check_build_context.sh` from the root to check a new module,
+a nested package, JSON, templates, static files and dummy secret exclusions in
+both images using temporary sample directories.
+
 ## Run locally
 
 Use Python 3.12 and two terminals. Start each in the repository root.

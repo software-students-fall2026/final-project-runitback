@@ -1,0 +1,58 @@
+{
+  "users": [
+    {"id": "alex", "username": "alex"},
+    {"id": "bea", "username": "bea"},
+    {"id": "cam", "username": "cam"}
+  ],
+  "group": {
+    "id": "dinner",
+    "name": "Dinner",
+    "member_ids": ["alex", "bea", "cam"]
+  },
+  "expenses": [
+    {
+      "id": "pizza",
+      "group_id": "dinner",
+      "description": "Pizza",
+      "expense_date": "2026-12-15",
+      "amount_cents": 6000,
+      "payer_id": "alex",
+      "allocations": [
+        {"user_id": "alex", "amount_cents": 2000},
+        {"user_id": "bea", "amount_cents": 2000},
+        {"user_id": "cam", "amount_cents": 2000}
+      ]
+    },
+    {
+      "id": "cab",
+      "group_id": "dinner",
+      "description": "Cab",
+      "expense_date": "2026-12-16",
+      "amount_cents": 3000,
+      "payer_id": "bea",
+      "allocations": [
+        {"user_id": "alex", "amount_cents": 1000},
+        {"user_id": "bea", "amount_cents": 1000},
+        {"user_id": "cam", "amount_cents": 1000}
+      ]
+    },
+    {
+      "id": "other-group-expense",
+      "group_id": "other-group",
+      "description": "Unrelated meal",
+      "expense_date": "2026-12-16",
+      "amount_cents": 9999,
+      "payer_id": "zoe",
+      "allocations": []
+    }
+  ],
+  "repayments": [
+    {
+      "group_id": "dinner",
+      "payer_id": "cam",
+      "recipient_id": "alex",
+      "amount_cents": 3000,
+      "status": "confirmed"
+    }
+  ]
+}

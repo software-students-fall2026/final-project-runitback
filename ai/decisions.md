@@ -389,3 +389,12 @@ balances again. A delayed create still conflicts with the reserved key.
 Linh's separate insights PR needs the active filter even for all time.
 Keep production routes disabled until shared authentication and the
 reader changes are integrated.
+
+## December 16, 2026 — Brian's optional expense details
+
+Brian approved a collapsed section so the usual bill still takes an amount,
+description and submit. The browser defaults the date to its local day.
+The selected payer can cover other participants without owing a share.
+The signed membership snapshot still protects the form, and the API
+independently checks membership. Clearing all participants is an error
+because silently selecting everyone would charge people the user excluded.

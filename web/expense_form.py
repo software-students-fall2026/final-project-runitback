@@ -1,5 +1,6 @@
 """Convert decimal form inputs to the integer units used by the API."""
 
+from datetime import date
 import re
 
 
@@ -25,3 +26,35 @@ def basis_points(text):
     if points > 10000:
         raise ValueError("Enter a percentage between 0 and 100.")
     return points
+
+
+def expense_input(form, group):
+    """Build the API payload from a signed group form, never trusting membership."""
+    amount = amount_cents(form.get("amount", ""))
+    description = form.get("description", "").strip()
+    if not description:
+        raise ValueError("Enter a description.")
+    members = group["member_ids"]
+    payer = form.get("payer_id", group["user_id"])
+    participants = form.getlist("participant_ids")
+    if payer not in members:
+        raise ValueError("Choose a payer from this group.")
+    if (
+        not participants
+        or len(set(participants)) != len(participants)
+        or not set(participants).issubset(members)
+    ):
+        raise ValueError("Choose one or more group members to split the expense.")
+    day = form.get("expense_date", date.today().isoformat())
+    try:
+        parsed = date.fromisoformat(day)
+    except ValueError as error:
+        raise ValueError("Enter a valid expense date.") from error
+    return {
+        "amount_cents": amount,
+        "description": description,
+        "expense_date": parsed.isoformat(),
+        "payer_id": payer,
+        "participant_ids": participants,
+        "split_type": "equal",
+    }

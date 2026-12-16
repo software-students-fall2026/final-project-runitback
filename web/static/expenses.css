@@ -42,3 +42,13 @@ button:disabled { background: #64786e; cursor: default; }
   .group { margin: 22px 0 18px; }
   label { margin-top: 14px; }
 }
+details { margin: 12px 0; }
+summary { padding: 12px 0; color: #185e49; font-size: .88rem; cursor: pointer; overflow-wrap: anywhere; }
+summary:hover { text-decoration: underline; }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+select { width: 100%; font: inherit; color: inherit; background: white; padding: 10px; border: 1px solid #acbdb3; border-radius: 10px; }
+details label, legend { font-weight: 600; font-size: .9rem; margin: 12px 0 6px; }
+.members { margin-top: 18px; }
+.member { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; cursor: pointer; font-weight: 400; overflow-wrap: anywhere; }
+.member input { width: 19px; height: 19px; flex: none; margin: 0; accent-color: #185e49; }
+details :focus-visible { outline: 3px solid #3c8768; outline-offset: 2px; }

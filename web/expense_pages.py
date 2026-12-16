@@ -8,7 +8,7 @@ import secrets
 from flask import Blueprint, current_app, redirect, render_template, request
 
 from web.expense_client import ExpenseError, create_expense, list_expenses
-from web.expense_form import amount_cents
+from web.expense_form import expense_input
 
 
 def dollars(cents):
@@ -25,24 +25,13 @@ def _signature(group, key):
 
 
 def _submit(group, key):
-    """Only the amount, description and local calendar date come from the form."""
+    """Check the group snapshot before accepting any optional changes."""
     signature = request.form.get("signature", "")
     if not key or not hmac.compare_digest(
         signature.encode(), _signature(group, key).encode()
     ):
         raise ExpenseError(409, "changed_group")
-    amount = amount_cents(request.form.get("amount", ""))
-    description = request.form.get("description", "").strip()
-    if not description:
-        raise ValueError("Enter a description.")
-    data = {
-        "amount_cents": amount,
-        "description": description,
-        "expense_date": request.form.get("expense_date") or date.today().isoformat(),
-        "payer_id": group["user_id"],
-        "participant_ids": group["member_ids"],
-        "split_type": "equal",
-    }
+    data = expense_input(request.form, group)
     create_expense(group["id"], group["session_id"], data, key)
 
 
@@ -69,7 +58,7 @@ def create_expense_pages(require_group):
             except ExpenseError as error:
                 status = error.status
                 if status == 400:
-                    message = "Check the amount and description, then try again."
+                    message = "Check the expense details and try again."
                 elif str(error) == "changed_group":
                     message = "This form is out of date. Reload to check the group."
                 else:
@@ -86,6 +75,7 @@ def create_expense_pages(require_group):
             render_template(
                 "expenses.html",
                 group=group,
+                today=date.today().isoformat(),
                 expenses=expenses,
                 key=key,
                 signature="" if locked else _signature(group, key),

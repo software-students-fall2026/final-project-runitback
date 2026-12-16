@@ -24,14 +24,20 @@ def entry_fixture():
         client = app.test_client()
         html = client.get(URL).text
         form = dict(re.findall(r'name="(key|signature)" value="([^"]+)"', html))
-        form.update(amount="10.01", description=" Pizza ", expense_date="2026-12-16")
+        form.update(
+            payer_id=ACTOR,
+            participant_ids=GROUP["member_ids"],
+            amount="10.01",
+            description=" Pizza ",
+            expense_date="2026-12-16",
+        )
         yield client, write, form, group
 
 
 def test_submit(entry):
     """A refresh after success reads history without another write."""
     client, write, form, _ = entry
-    response = client.post(URL, data=dict(form, payer_id="forged", split_type="shares"))
+    response = client.post(URL, data=form)
     assert response.status_code == 303 and response.location == URL
     client.get(response.location)
     write.assert_called_once_with(
@@ -55,7 +61,12 @@ def test_submit(entry):
 def test_invalid(entry, amount, description):
     """Keep both fields and the same submission key on a correctable error."""
     client, write, form, _ = entry
-    form.update(amount=amount, description=description)
+    form.update(
+        payer_id=ACTOR,
+        participant_ids=GROUP["member_ids"],
+        amount=amount,
+        description=description,
+    )
     response = client.post(URL, data=form)
     assert response.status_code == 400
     assert f'value="{amount}"' in response.text and form["key"] in response.text
@@ -99,4 +110,39 @@ def test_invalid_signature(entry):
     client, write, form, _ = entry
     response = client.post(URL, data=dict(form, key="forged"))
     assert response.status_code == 409 and 'name="signature" value=""' in response.text
+    write.assert_not_called()
+
+
+def test_optional_details(entry):
+    """The payer can cover a bill for other people without being a participant."""
+    client, write, form, _ = entry
+    first, payer, last = GROUP["member_ids"]
+    form.update(
+        payer_id=payer, participant_ids=[last, first], expense_date="2024-02-29"
+    )
+    assert client.post(URL, data=form).status_code == 303
+    data = write.call_args.args[2]
+    assert data["payer_id"] == payer and data["participant_ids"] == [last, first]
+    assert data["expense_date"] == "2024-02-29"
+    assert data["split_type"] == "equal" and "split_values" not in data
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"participant_ids": []},
+        {"participant_ids": [ACTOR, ACTOR]},
+        {"participant_ids": ["outsider"]},
+        {"payer_id": "outsider"},
+        {"expense_date": "2026-02-29"},
+        {"expense_date": ""},
+    ],
+)
+def test_invalid_options(entry, changes):
+    """Never turn an empty selection into a bill for everyone."""
+    client, write, form, _ = entry
+    response = client.post(URL, data={**form, **changes})
+    assert response.status_code == 400 and "<details open" in response.text
+    if changes.get("participant_ids") == []:
+        assert "checked" not in response.text
     write.assert_not_called()

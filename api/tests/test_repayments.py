@@ -1,0 +1,216 @@
+"""Exercise repayment decisions without Flask, MongoDB or the dinner JSON fixture."""
+
+from copy import deepcopy
+from dataclasses import replace
+from threading import Lock
+from unittest.mock import Mock, patch
+from uuid import uuid4
+
+import pytest
+
+from api.repayments import GroupSnapshot, Repayments
+
+BRIAN, MIHIR, THEO, DINNER, OTHER, PAYMENT = [f"{i:024x}" for i in range(1, 7)]
+MEMBERS = [BRIAN, MIHIR, THEO]
+SENT = "2026-12-16T01:00:00Z"
+RECEIVED = "2026-12-16T02:00:00Z"
+FORBIDDEN = ({"error": "forbidden"}, 403)
+CONFLICT = ({"error": "request_conflict"}, 409)
+OVERPAYMENT = ({"error": "overpayment"}, 409)
+MISSING = ({"error": "not_found"}, 404)
+UNAVAILABLE = ({"error": "unavailable"}, 503)
+
+
+def transfer(amount=1000, payer=THEO, recipient=BRIAN):
+    """Only these three fields come from a create body."""
+    return {"amount_cents": amount, "payer_id": payer, "recipient_id": recipient}
+
+
+def dinner(group_id=DINNER):
+    """Brian paid for pizza and Mihir paid for the cab. Each bill split evenly."""
+    expenses = [
+        {
+            "id": f"{number:024x}",
+            "group_id": group_id,
+            "description": name,
+            "payer_id": payer,
+            "amount_cents": total,
+            "allocations": [
+                {"user_id": uid, "amount_cents": total // 3} for uid in MEMBERS
+            ],
+        }
+        for number, name, payer, total in [
+            (7, "Pizza", BRIAN, 6000),
+            (8, "Cab", MIHIR, 3000),
+        ]
+    ]
+    return GroupSnapshot(group_id, 0, set(MEMBERS), expenses, {}, {})
+
+
+class SnapshotStore:
+    """Test-only versioned snapshots. The lock covers the entire conditional write."""
+
+    def __init__(self, *groups):
+        self.groups = {group.group_id: group for group in groups}
+        self.lock = Lock()
+        self.attempts = []
+
+    def read(self, group_id):
+        """Each caller sees its own consistent copy."""
+        with self.lock:
+            return deepcopy(self.groups.get(group_id))
+
+    def save_if_current(self, snapshot, payment, request):
+        """Check the version and save the payment and retry key together."""
+        with self.lock:
+            self.attempts.append(snapshot.version)
+            current = self.groups[snapshot.group_id]
+            if current.version != snapshot.version:
+                return False
+            requests = current.requests.copy()
+            if request:
+                requests[request] = payment["id"]
+            self.groups[snapshot.group_id] = replace(
+                current,
+                version=current.version + 1,
+                repayments={**current.repayments, payment["id"]: payment.copy()},
+                requests=requests,
+            )
+            return True
+
+
+@pytest.fixture(name="store")
+def dinner_store():
+    """Start with $30 outstanding and no payments."""
+    return SnapshotStore(dinner())
+
+
+def check_dinner(store, owed, original):
+    """Spending and both individual bills must survive each transition."""
+    assert Repayments(store, DINNER, MIHIR).balances() == (
+        [
+            {"user_id": uid, "balance_cents": cents}
+            for uid, cents in zip(MEMBERS, [owed, 0, -owed], strict=True)
+        ],
+        200,
+    )
+    saved = store.read(DINNER).expenses
+    assert saved == original
+    assert sum(bill["amount_cents"] for bill in saved) == 9000
+
+
+def test_dinner_settlement(store):
+    """A $10 partial payment and the last $20 settle once, including replays."""
+    sender = Repayments(store, DINNER, THEO)
+    recipient = Repayments(store, DINNER, BRIAN)
+    original = store.read(DINNER).expenses
+    key = str(uuid4())
+    check_dinner(store, 3000, original)
+    pending = dict(
+        transfer(),
+        id=PAYMENT,
+        group_id=DINNER,
+        created_at=SENT,
+        confirmed_at=None,
+        status="pending",
+    )
+    with patch("api.repayments.ObjectId", return_value=PAYMENT), patch(
+        "api.repayments._now", return_value=SENT
+    ):
+        assert sender.create(transfer(), key) == (pending, 201)
+    assert sender.create(transfer(), key) == (pending, 200)
+    assert recipient.history() == ([pending], 200)
+    assert store.read(DINNER).available_cents(THEO, BRIAN) == 2000
+    assert sender.create(transfer(2001), str(uuid4())) == OVERPAYMENT
+    check_dinner(store, 3000, original)
+
+    confirmed = dict(pending, confirmed_at=RECEIVED, status="confirmed")
+    with patch("api.repayments._now", return_value=RECEIVED):
+        assert recipient.confirm(PAYMENT) == (confirmed, 200)
+    assert sender.create(transfer(), key) == (confirmed, 200)
+    check_dinner(store, 2000, original)
+    last, status = sender.create(transfer(2000), str(uuid4()))
+    assert status == 201
+    check_dinner(store, 2000, original)
+    result, status = recipient.confirm(last["id"])
+    assert status == 200 and result["status"] == "confirmed"
+    check_dinner(store, 0, original)
+    assert recipient.confirm(last["id"]) == (result, 200)
+    assert recipient.confirm(PAYMENT) == (confirmed, 200)
+    assert sender.history() == ([confirmed, result], 200)
+    assert sender.create(transfer(1), str(uuid4())) == OVERPAYMENT
+    assert store.read(DINNER).version == 4
+    check_dinner(store, 0, original)
+
+
+@pytest.mark.parametrize("amount", [True, False, 0, -1, 1.0, "100", None, []])
+def test_invalid_amount(store, amount):
+    """JSON booleans, floats and coercible strings are not integer cents."""
+    result = Repayments(store, DINNER, THEO).create(transfer(amount), str(uuid4()))
+    assert result == ({"error": "invalid_amount"}, 400)
+    assert not store.attempts
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("id", PAYMENT),
+        ("group_id", OTHER),
+        ("actor_id", BRIAN),
+        ("user_id", BRIAN),
+        ("member_ids", [OTHER]),
+        ("status", "confirmed"),
+        ("created_at", SENT),
+        ("confirmed_at", RECEIVED),
+        ("idempotency_key", str(uuid4())),
+    ],
+)
+def test_server_fields(store, field, value):
+    """Extra client fields cannot change identity, status, time or the retry key."""
+    data = {**transfer(), field: value}
+    assert Repayments(store, DINNER, THEO).create(data, str(uuid4())) == FORBIDDEN
+    assert not store.attempts
+
+
+@pytest.mark.parametrize("actor", [None, "", "invalid", [], 10**23])
+def test_invalid_session(actor):
+    """Reject invalid session results before accessing a group."""
+    backend = Mock()
+    service = Repayments(backend, DINNER, actor)
+    error = ({"error": "invalid_session"}, 401)
+    assert service.create(transfer(), str(uuid4())) == service.confirm(PAYMENT) == error
+    assert service.balances() == service.history() == error
+    backend.read.assert_not_called()
+
+
+def test_actor_and_parties(store):
+    """Require a current member on each side and a party as actor."""
+    key = str(uuid4())
+    sender = Repayments(store, DINNER, THEO)
+    outsider = Repayments(store, DINNER, OTHER)
+    assert outsider.history() == outsider.balances() == FORBIDDEN
+    assert outsider.create(transfer(payer=OTHER), key) == FORBIDDEN
+    assert Repayments(store, DINNER, MIHIR).create(transfer(), key) == FORBIDDEN
+    assert sender.create(transfer(recipient=THEO), key) == (
+        {"error": "self_payment"},
+        400,
+    )
+    for uid in [OTHER, "bad", None, []]:
+        assert sender.create(transfer(recipient=uid), key) == FORBIDDEN
+        assert sender.create(transfer(payer=uid, recipient=THEO), key) == FORBIDDEN
+    assert sender.create(transfer(payer=BRIAN, recipient=THEO), key) == OVERPAYMENT
+    assert sender.create(transfer(recipient=MIHIR), key) == OVERPAYMENT
+    assert sender.confirm(PAYMENT) == sender.confirm(None) == MISSING
+    assert Repayments(store, OTHER, THEO).history() == MISSING
+    assert not store.attempts
+
+
+def test_only_saved_recipient(store):
+    """Authorization also applies to already confirmed records."""
+    sender = Repayments(store, DINNER, THEO)
+    pending, _ = sender.create(transfer(), str(uuid4()))
+    for _ in range(2):
+        for actor in [THEO, MIHIR, OTHER]:
+            assert Repayments(store, DINNER, actor).confirm(pending["id"]) == FORBIDDEN
+        assert Repayments(store, DINNER, BRIAN).confirm(pending["id"])[1] == 200
+    assert len(store.attempts) == 2

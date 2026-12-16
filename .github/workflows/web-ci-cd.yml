@@ -54,152 +54,30 @@ jobs:
         run: sh tests/check_web_image.sh "runitback-web:${GITHUB_SHA}"
 
       - name: Save tested image
-        if: vars.WEB_DEPLOY_ENABLED == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
-        run: docker save "runitback-web:${GITHUB_SHA}" | gzip > "${RUNNER_TEMP}/web-image.tar.gz"
+        run: |
+          set -o pipefail
+          docker save "runitback-web:${GITHUB_SHA}" | gzip > "${RUNNER_TEMP}/image.tar.gz"
 
       - name: Upload tested image
-        if: vars.WEB_DEPLOY_ENABLED == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: web-image-${{ github.run_id }}-${{ github.sha }}
-          path: ${{ runner.temp }}/web-image.tar.gz
+          path: ${{ runner.temp }}/image.tar.gz
           overwrite: true
           retention-days: 1
           if-no-files-found: error
 
-  deploy:
-    name: Publish and deploy production
+  release:
+    name: Release
     needs: build
-    if: vars.WEB_DEPLOY_ENABLED == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    environment: production
-    concurrency:
-      group: runitback-production
-      cancel-in-progress: false
-    env:
-      # Repository or production environment variables.
-      # DOCKERHUB_REPOSITORY must be namespace/repository without a tag.
-      DOCKERHUB_REPOSITORY: ${{ vars.DOCKERHUB_REPOSITORY }}
-      DO_APP_ID: ${{ vars.DO_APP_ID }}
-      DO_SERVICE_NAME: ${{ vars.DO_SERVICE_NAME }}
-    steps:
-      - name: Validate deployment configuration
-        shell: bash
-        run: |
-          set -euo pipefail
-          [[ "$DOCKERHUB_REPOSITORY" =~ ^[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*$ ]]
-          [[ "$DO_APP_ID" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]
-          [[ "$DO_SERVICE_NAME" =~ ^[a-zA-Z0-9-]+$ ]]
-
-      - name: Download tested image
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: web-image-${{ github.run_id }}-${{ github.sha }}
-          path: ${{ runner.temp }}
-
-      - name: Load tested image
-        run: |
-          docker load --input "${RUNNER_TEMP}/web-image.tar.gz"
-          docker tag "runitback-web:${GITHUB_SHA}" "${DOCKERHUB_REPOSITORY}:${GITHUB_SHA}"
-
-      - name: Authenticate to Docker Hub
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Push commit tag
-        run: docker push "${DOCKERHUB_REPOSITORY}:${GITHUB_SHA}"
-
-      - name: Install doctl
-        uses: digitalocean/action-doctl@3cb3953159719656269e044e0e24ca16dd2a690f # v2
-        with:
-          token: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
-
-      - name: Update existing App Platform image and verify deployment
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          umask 077
-          workdir="$(mktemp -d)"
-          trap 'rm -rf "$workdir"' EXIT
-
-          # Keep app specs and encrypted environment values out of logs.
-          get_app() {
-            doctl apps get "$DO_APP_ID" --output json > "$workdir/app.json" 2> "$workdir/doctl-error.log" || {
-              echo 'Unable to retrieve DigitalOcean app.' >&2
-              return 1
-            }
-          }
-
-          latest="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
-          [[ "$latest" == "$GITHUB_SHA" ]] || { echo 'Superseded by another revision.'; exit 1; }
-          get_app
-          jq -e '.[0].spec | type == "object"' "$workdir/app.json" >/dev/null
-          jq '.[0].spec' "$workdir/app.json" > "$workdir/original.json"
-
-          # Refuse to change the registry, repository, or any other component.
-          jq -e --arg service "$DO_SERVICE_NAME" --arg repository "$DOCKERHUB_REPOSITORY" '
-            [.services[] | select(.name == $service)] as $matches |
-            ($matches | length) == 1 and
-            $matches[0].image.registry_type == "DOCKER_HUB" and
-            ([$matches[0].image.registry, $matches[0].image.repository] | map(select(. != null and . != "")) | join("/")) == $repository and
-            ($matches[0].image.digest // "") == ""
-          ' "$workdir/original.json" >/dev/null || {
-            echo 'The configured service must use the expected Docker Hub repository and a tag.' >&2
-            exit 1
-          }
-
-          jq --arg service "$DO_SERVICE_NAME" --arg tag "$GITHUB_SHA" '
-            (.services[] | select(.name == $service) | .image.tag) = $tag
-          ' "$workdir/original.json" > "$workdir/spec.json"
-
-          is_active() {
-            jq -e --arg service "$DO_SERVICE_NAME" --arg tag "$GITHUB_SHA" '
-              .[0].active_deployment as $deployment |
-              $deployment.phase == "ACTIVE" and
-              any($deployment.spec.services[]?; .name == $service and .image.tag == $tag)
-            ' "$workdir/app.json" >/dev/null
-          }
-
-          if ! is_active; then
-            # Refuse a stale full-spec write if another maintainer changed the app.
-            get_app
-            jq -e --slurpfile prior "$workdir/original.json" '.[0].spec == $prior[0]' "$workdir/app.json" >/dev/null || {
-              echo 'App configuration changed. Review the latest spec before retrying.' >&2
-              exit 1
-            }
-            doctl apps update "$DO_APP_ID" --spec "$workdir/spec.json" --output json > "$workdir/update.json" 2> "$workdir/doctl-error.log" || {
-              echo 'DigitalOcean app update failed.' >&2
-              exit 1
-            }
-          fi
-
-          for attempt in {1..90}; do
-            get_app
-            if is_active; then
-              echo 'The requested commit is active.'
-              break
-            fi
-            if [[ "$attempt" == 90 ]]; then
-              echo 'The requested deployment did not become active in time.' >&2
-              exit 1
-            fi
-            sleep 10
-          done
-
-          origin="$(jq -er '.[0].default_ingress | select(test("^https://[A-Za-z0-9.-]+/?$"))' "$workdir/app.json")"
-          for attempt in {1..12}; do
-            status="$(curl --proto '=https' --silent --output "$workdir/ready.json" --write-out '%{http_code}' --connect-timeout 5 --max-time 10 "${origin%/}/ready" || true)"
-            if [[ "$status" == 200 ]] && jq -e '.ready == true' "$workdir/ready.json" >/dev/null; then
-              echo 'Production HTTPS readiness check passed.'
-              exit 0
-            fi
-            sleep 5
-          done
-          echo 'Production HTTPS health check failed.' >&2
-          exit 1
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/release.yml
+    with:
+      service: web
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      DIGITALOCEAN_ACCESS_TOKEN: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}

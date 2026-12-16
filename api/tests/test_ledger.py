@@ -122,9 +122,9 @@ def test_groups_scoped_to_member(group_client):
     assert db.groups.find_one.call_args.args[0] == {"_id": GROUP, "member_ids": ACTOR}
 
 
-def test_seed_requires_existing_accounts():
+def test_seed_requires_existing_accounts(group_client):
     """Creating the test group cannot fabricate identities."""
-    db = Mock()
+    client, db = group_client
     db.users.find.return_value = []
     for names in [[], ["one", "one", "two"], ["one", "two", "three"]]:
         with pytest.raises(ValueError):
@@ -138,6 +138,14 @@ def test_seed_requires_existing_accounts():
     ]
     db.groups.find_one_and_update.return_value = {"_id": GROUP}
     assert seed_group(db, ["one", "two", "three"]) == str(GROUP)
+    # A seeded group's invite must work on the same join route as any other.
+    saved = db.groups.find_one_and_update.call_args.args[1]["$setOnInsert"]
+    db.__getitem__.return_value = db.groups
+    db.groups.find_one_and_update.return_value = None
+    db.groups.find_one.return_value = None
+    joined = client.post("/api/groups/join", json={"invite_code": saved["invite_code"]})
+    assert (joined.status_code, joined.json) == (404, {"error": "invite_not_found"})
+    assert db.groups.find_one.call_args.args[0]["invite_code"] == saved["invite_code"]
 
 
 @pytest.mark.parametrize("unknown", [True, False])

@@ -2,12 +2,12 @@
 
 from datetime import datetime, timezone
 import os
-import secrets
 import sys
 
 from bson import ObjectId
 
 from api.app import create_app
+from api.groups import new_code
 
 
 def seed_group(database, usernames):
@@ -25,7 +25,7 @@ def seed_group(database, usernames):
         {
             "$setOnInsert": {
                 "_id": ObjectId(),
-                "invite_code": secrets.token_urlsafe(16),
+                "invite_code": new_code(),
                 "ledger_version": 0,
                 "created_at": datetime.now(timezone.utc),
             }

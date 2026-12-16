@@ -73,6 +73,14 @@ session key and removes expired records via a TTL index. The API checks
 expiry on every lookup. If session creation fails after registration,
 try logging in when service resumes.
 
+### Protecting a feature route
+
+Call `require_session()` from `api/accounts.py` before reading the request. It
+returns the signed-in user's ObjectId. Otherwise, it ends the request with 401
+`invalid_session` or 503 `account_unavailable`, in any blueprint. Blueprint
+factories can take it directly, such as `create_expense_blueprint(require_session)`.
+Each feature still checks membership, ownership and permissions.
+
 Proposed mapping to PR #2's `AccountService`: `register` and `authenticate`
 return the user ID or `None` for a duplicate or bad credentials respectively.
 The successful exchange issues the session. If retaining `issue_session(user_id)`,

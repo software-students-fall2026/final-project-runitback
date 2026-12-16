@@ -5,7 +5,7 @@ import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from flask import Blueprint, current_app, request
+from flask import Blueprint, abort, current_app, make_response, request
 from pymongo.errors import DuplicateKeyError, PyMongoError
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -50,6 +50,35 @@ def _bearer():
     auth = request.headers.get("Authorization", "")
     match = re.fullmatch(r"Bearer +([A-Za-z0-9_-]{43})", auth, re.ASCII | re.I)
     return _digest(match[1]) if match else None
+
+
+def _end_request(code, status):
+    """Stop any route with the same uncached error, whatever its blueprint."""
+    response = make_response({"error": code}, status)
+    response.cache_control.no_store = True
+    abort(response)
+
+
+def require_session():
+    """Return the signed-in user's ObjectId, or end the request.
+
+    Every protected API route can call this. It answers 401 for a missing,
+    invalid, expired or revoked session and 503 when MongoDB cannot confirm one.
+    Callers still check group membership and permissions themselves.
+    """
+    digest = _bearer()
+    if not digest:
+        _end_request("invalid_session", 401)
+    try:
+        # Check expiry here because MongoDB removes expired records with a delay.
+        record = current_app.extensions["mongo"]["sessions"].find_one(
+            {"_id": digest, "expires_at": {"$gt": datetime.now(timezone.utc)}}
+        )
+    except PyMongoError:
+        _end_request("account_unavailable", 503)
+    if not record:
+        _end_request("invalid_session", 401)
+    return record["user_id"]
 
 
 def _issue(user_id):
@@ -104,15 +133,8 @@ def login():
 
 @accounts.get("/session")
 def session():
-    """Check expiry even before MongoDB removes expired records."""
-    digest = _bearer()
-    if digest:
-        record = current_app.extensions["mongo"]["sessions"].find_one(
-            {"_id": digest, "expires_at": {"$gt": datetime.now(timezone.utc)}}
-        )
-        if record:
-            return {"user_id": str(record["user_id"])}
-    return {"error": "invalid_session"}, 401
+    """Report the user that the shared check identifies."""
+    return {"user_id": str(require_session())}
 
 
 @accounts.post("/logout")

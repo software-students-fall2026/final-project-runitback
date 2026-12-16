@@ -1,9 +1,10 @@
 """Exercise repayment decisions without Flask, MongoDB or the dinner JSON fixture."""
 
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from dataclasses import replace
 from datetime import datetime
-from threading import Lock
+from threading import Barrier, Lock
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
@@ -372,3 +373,120 @@ def test_recheck_on_confirmation(store, change):
         FORBIDDEN if change in MEMBERS else CONFLICT
     )
     assert store.read(DINNER).repayments == snapshot.repayments
+
+
+def race(store, first, second):
+    """Force both threads to finish validation on the same version before saving."""
+    version = store.read(DINNER).version
+    start = len(store.attempts)
+    barrier = Barrier(2, timeout=5)
+    commit = store.save_if_current
+
+    def synchronized(snapshot, payment, request):
+        if snapshot.version == version:
+            barrier.wait()
+        return commit(snapshot, payment, request)
+
+    with patch.object(store, "save_if_current", synchronized), ThreadPoolExecutor(
+        max_workers=2
+    ) as pool:
+        futures = [pool.submit(operation) for operation in (first, second)]
+        results = [future.result() for future in futures]
+    assert store.attempts[start : start + 2] == [version, version]
+    return results
+
+
+@pytest.mark.parametrize(
+    "second",
+    [transfer(2000), transfer(2000, payer=MIHIR), transfer(2000, recipient=OTHER)],
+    ids=["same-pair", "shared-recipient", "shared-payer"],
+)
+def test_concurrent_reservations(second):
+    """Two $20 submissions cannot both claim the same $30 on either side."""
+    group = dinner()
+    if second != transfer(2000):
+        group.member_ids.add(OTHER)
+        group.expenses.append(bill(OTHER, MIHIR, 3000))
+    store = SnapshotStore(group)
+    results = race(
+        store,
+        lambda: Repayments(store, DINNER, THEO).create(transfer(2000), str(uuid4())),
+        lambda: Repayments(store, DINNER, second["payer_id"]).create(
+            second, str(uuid4())
+        ),
+    )
+    assert OVERPAYMENT in results
+    saved = store.read(DINNER)
+    assert saved.version == len(saved.requests) == len(saved.repayments) == 1
+    winner = next(iter(saved.repayments.values()))
+    assert (winner, 201) in results
+    assert winner["amount_cents"] == 2000 and winner["status"] == "pending"
+    assert saved.balances() == group.balances()
+    assert saved.available_cents(THEO, BRIAN) == 1000
+    assert saved.available_cents(second["payer_id"], second["recipient_id"]) == 1000
+
+
+def test_concurrent_equal_sends_with_room(store):
+    """A stale version can still commit after rechecking the remaining $20."""
+    sender = Repayments(store, DINNER, THEO)
+
+    def send():
+        return sender.create(transfer(), str(uuid4()))
+
+    first, second = race(store, send, send)
+    assert first[1] == second[1] == 201 and first[0]["id"] != second[0]["id"]
+    assert store.attempts == [0, 0, 1]
+    assert store.read(DINNER).available_cents(THEO, BRIAN) == 1000
+
+
+def test_concurrent_confirmation(store):
+    """Two recipient confirmations return one timestamp and one balance change."""
+    pending, _ = Repayments(store, DINNER, THEO).create(transfer(), str(uuid4()))
+    recipient = Repayments(store, DINNER, BRIAN)
+
+    def confirm():
+        return recipient.confirm(pending["id"])
+
+    first, second = race(store, confirm, confirm)
+    assert first == second
+    confirmed, status = first
+    assert status == 200 and confirmed["confirmed_at"]
+    assert recipient.history() == ([confirmed], 200)
+    assert store.read(DINNER).version == 2
+    check_dinner(store, 2000, dinner().expenses)
+
+
+@pytest.mark.parametrize("amount", [1000, 1001])
+def test_concurrent_key_use(store, amount):
+    """The winner saves the key and transfer in the same conditional write."""
+    sender = Repayments(store, DINNER, THEO)
+    key = str(uuid4())
+    results = race(
+        store,
+        lambda: sender.create(transfer(), key),
+        lambda: sender.create(transfer(amount), key),
+    )
+    rows, _ = sender.history()
+    assert len(rows) == 1 and (rows[0], 201) in results
+    assert store.read(DINNER).version == 1
+    expected = (rows[0], 200) if amount == 1000 else CONFLICT
+    assert expected in results
+
+
+def test_receipt_rechecks_for_new_pending_match(store):
+    """A matching send arriving before the conditional write defeats the receipt."""
+    sender = Repayments(store, DINNER, THEO)
+    delayed = Mock(wraps=store)
+
+    def send_first(*args):
+        assert sender.create(transfer(), str(uuid4()))[1] == 201
+        return store.save_if_current(*args)
+
+    delayed.save_if_current.side_effect = send_first
+    assert (
+        Repayments(delayed, DINNER, BRIAN).create(transfer(), str(uuid4())) == CONFLICT
+    )
+    delayed.save_if_current.assert_called_once()
+    rows, _ = sender.history()
+    assert len(rows) == 1 and rows[0]["status"] == "pending"
+    check_dinner(store, 3000, dinner().expenses)

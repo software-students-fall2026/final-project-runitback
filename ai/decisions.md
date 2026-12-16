@@ -321,3 +321,21 @@ Brian authorized independent balance calculations while the shared session
 helper is pending. Use each saved allocation and confirmed repayment once,
 without rerunning split logic or maintaining stored totals. Group access,
 payment confirmation and departure decisions remain separate.
+
+## December 16, 2026 — Brian's split calculator regression review
+
+An independent review exposed two gaps despite full statement coverage.
+The invalid-input tests called `validate_expense` directly, so removing
+its call from `calculate_split` left all 46 split tests green. Brian
+approved testing invalid amounts, invalid IDs and duplicate participants
+through the same public calculator that expense requests use.
+
+Python considers 334.0 equal to 334. Comparing totals and allocations by
+ID therefore missed float results in ordinary equal and exact splits.
+The large-number test caught some precision loss, but could not establish
+the result type. The shared allocation check now requires integer cents
+for every row, including zero shares, and excludes booleans.
+
+In isolated copies, skipping validation now fails 14 tests. Returning floats
+in just one mode fails two tests for equal splits and one each for exact,
+percentage and weighted splits. All 46 pass with the unchanged calculator.

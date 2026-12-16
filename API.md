@@ -132,6 +132,8 @@ Renaming a group you are not in returns 403 `forbidden`.
 
 Opening an invite saves `pending_invite` in the web session. Signup and login
 keep it and redirect to `/invite/resume`, where the user confirms joining.
+The form submits the code it shows. If another tab has saved a newer invite, the
+page returns 409 and joins neither group.
 
 Run `RUNITBACK_LOCAL_SEED=1 python -m api.seed` to add the example's users and Dinner group to the
 configured database. It prints their password and the invite code.
@@ -320,6 +322,8 @@ and roll back with 409 `pending_repayment` if they invalidate either side
 of a pending payment. Unreadable ledger data aborts the expense transaction
 and returns 503 `service_unavailable`.
 Deleted bills are excluded from expenses, balances and Insights.
+Expense history and Insights check membership again after reading, so someone
+removed during the request gets 403 instead of bills added since.
 
 For repayment creation, send a canonical lowercase UUID including hyphens
 in `Idempotency-Key`. A replay by the same actor in the same group with

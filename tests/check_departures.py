@@ -4,7 +4,10 @@ import os
 import secrets
 from concurrent.futures import ThreadPoolExecutor
 from time import sleep
+from unittest.mock import patch
 from uuid import uuid4
+
+from pymongo.collection import Collection
 
 from api.app import create_app
 from api.groups import ensure_indexes
@@ -165,6 +168,35 @@ def check_delete_race(friends, rounds=25):
     print(f"{rounds} simultaneous bills and deletions passed: {sorted(outcomes)}")
 
 
+def check_reads(friends):
+    """A bill added during a read reaches members but not someone removed."""
+    find = Collection.find
+    for route in ("expenses", "insights"):
+        for removed, status in ((True, 403), (False, 200)):
+            group, waiting = friends.group(), [True]
+            bea = f"/groups/{group['id']}/members/{friends.ids['bea']}"
+
+            def late_find(rows, *args, _changes=(group, waiting, removed, bea), **kw):
+                saved, pending, remove, path = _changes
+                if rows.name == "expenses" and pending:
+                    pending.clear()
+                    if remove:
+                        friends.call("alex", "DELETE", path, 204)
+                    late = friends.bill(saved, "alex", "alex", "cam")
+                    assert late.status_code == 201
+                return find(rows, *args, **kw)
+
+            with patch.object(Collection, "find", late_find):
+                body = friends.call(
+                    "bea", "GET", f"/groups/{group['id']}/{route}", status
+                )
+            assert not waiting
+            if not removed:
+                count = len(body) if route == "expenses" else body["expense_count"]
+                assert count == 1
+    print("Reads during a removal passed", flush=True)
+
+
 if __name__ == "__main__":
     if os.getenv("RUNITBACK_LOCAL_SEED") != "1":
         raise SystemExit("Requires isolated local Compose.")
@@ -177,3 +209,4 @@ if __name__ == "__main__":
     check_race(FRIENDS)
     check_deleting(FRIENDS)
     check_delete_race(FRIENDS)
+    check_reads(FRIENDS)

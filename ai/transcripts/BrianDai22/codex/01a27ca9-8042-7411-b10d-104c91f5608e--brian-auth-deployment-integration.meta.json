@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "first_saved": "2026-12-16T17:23:09+00:00",
+  "branches": [
+    "brian/auth-deployment-integration"
+  ],
+  "tool": "codex",
+  "session_id": "01a27ca9-8042-7411-b10d-104c91f5608e",
+  "git_user_name": "BrianDai22",
+  "git_user_email": "mooprules@gmail.com",
+  "repository_url": "https://github.com/software-students-fall2026/final-project-runitback.git",
+  "last_saved": "2026-12-16T17:23:09+00:00",
+  "last_event": "ManualRefresh",
+  "source_file": "rollout-2026-12-15T21-23-32-01a27ca9-8042-7411-b10d-104c91f5608e.jsonl",
+  "source_sha256": "0094ea290783c3a602b15096e89f3809df27ae2c856fff4948bf5d7729cb92f1",
+  "copy": {
+    "records": 10893,
+    "skipped": 0,
+    "shortened": 775,
+    "redacted": 21,
+    "unreadable": 0,
+    "limits": [
+      4000,
+      1500
+    ]
+  },
+  "saves": 1
+}

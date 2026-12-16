@@ -1,0 +1,28 @@
+services:
+  mongo:
+    image: mongo:8.0
+    volumes:
+      - mongo-data:/data/db
+
+  api:
+    build: ./api
+    environment:
+      MONGO_URI: mongodb://mongo:27017
+      MONGO_DBNAME: runitback
+    ports:
+      - "127.0.0.1:5002:5002"
+    depends_on:
+      - mongo
+
+  web:
+    build: ./web
+    environment:
+      API_URL: http://api:5002
+    ports:
+      - "127.0.0.1:5001:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  mongo-data:

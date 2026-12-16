@@ -212,3 +212,9 @@ The reviewed Dockerfiles copy filtered service directories recursively.
 The regression test checks imports, assets and dummy secret exclusions
 without accessing real configuration. Dependencies install before the
 source copy so code changes can reuse that layer.
+
+## December 15, 2026 — Brian's local Compose integration
+
+Brian approved Compose to start both apps and MongoDB together. Service
+names avoid host-specific addresses. A named volume preserves development
+data and a separate test project isolates the persistence check.

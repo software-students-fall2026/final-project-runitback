@@ -6,11 +6,35 @@ MongoDB. For feature work see [API.md](API.md) and the
 in the combined environment below to check the example. Authentication and
 group features are still in development.
 
+## Start all three services
+
+From the repository root with Docker Compose installed and ports 5001 and
+5002 free, run:
+
+```sh
+docker compose up --build -d --wait
+docker compose ps
+curl -i http://127.0.0.1:5002/api/ready
+```
+
+Open [RunItBack](http://127.0.0.1:5001/) and expect **Backend API: Connected**.
+Web listens on 8080 inside its container and uses `API_URL=http://api:5002`.
+Only the web and API ports are published to the loopback interface. The
+API uses `mongodb://mongo:27017` on the Compose network. This local setup
+requires no credentials and is intended for development with sample data.
+
+Compose waits for the API process to be healthy. MongoDB may still be
+starting, so retry readiness until it returns HTTP 200 and `{"ready":true}`.
+Use `docker compose stop mongo` to check the 503 response described below.
+Restart it with `docker compose start mongo` and retry readiness.
+Use `docker compose down` to stop the stack and keep the named data volume.
+
 ## Check MongoDB connectivity
 
-Only the API reads `MONGO_URI` and `MONGO_DBNAME`. These
+Only the API reads `MONGO_URI` and `MONGO_DBNAME`. Outside Compose these
 default to `mongodb://127.0.0.1:27017` and `runitback`. Set overrides before
-starting the API. Run MongoDB locally to test readiness.
+starting the API. A local Python process cannot use Compose's internal
+`mongo` hostname. For a full stack use Compose or run MongoDB separately.
 
 `GET /api/health` reports process liveness. `GET /api/ready` pings the
 configured database with a 1.5-second client timeout. During an outage
@@ -48,7 +72,8 @@ directories and be imported as `api.features.bills.routes`. Register new
 routes in the app factory. Copying a file alone does not register a route.
 
 Add dependencies to the owning `requirements.txt`. Rebuild with
-the image build commands above after changes. Each service's `.dockerignore` excludes tests, virtual
+`docker compose up --build -d --wait` after changes. There are no source
+bind mounts. Each service's `.dockerignore` excludes tests, virtual
 environments, caches and common secret files. Other files within that
 service can be included even if Git ignores them. Keep private files out
 of the build context and configuration in environment variables.
@@ -56,6 +81,14 @@ of the build context and configuration in environment variables.
 Run `sh tests/check_build_context.sh` from the root to check a new module,
 a nested package, JSON, templates, static files and dummy secret exclusions in
 both images using temporary sample directories.
+
+## Test the Compose stack
+
+With ports 5001 and 5002 free, run `sh tests/check_compose.sh` from the
+root. It starts a separate Compose project, checks the web page, writes a
+sample document through the API's PyMongo connection, stops and recreates
+MongoDB, and checks readiness, liveness and persistence. It removes its own
+test containers, volume and local Compose images on exit.
 
 ## Run locally
 

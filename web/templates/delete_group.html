@@ -1,0 +1,15 @@
+{% extends "group_base.html" %}
+{% block title %}Delete {{ group.name }}{% endblock %}
+{% block content %}
+  <h1>Delete {{ group.name }}?</h1>
+  {% if error %}
+    <p class="error" role="alert">{{ error }}
+      {% if unsettled %}<a href="{{ url_for('balance_pages.balances', group_id=group.id) }}">Open balances</a>{% endif %}</p>
+  {% endif %}
+  <p>This deletes the group and all its bills and payments for everyone. It can’t be undone.</p>
+  <form method="post" class="row">
+    <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
+    <button type="submit" class="danger">Delete group</button>
+    <a class="cancel" href="{{ url_for('group_pages.groups') }}">Cancel</a>
+  </form>
+{% endblock %}

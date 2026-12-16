@@ -196,6 +196,54 @@ def test_departure_refusals(client, api, context):
     assert client.get(remove_path(CAM)).status_code == 404
 
 
+DELETE_PATH = f"/groups/{GROUP['id']}/delete"
+
+
+@pytest.mark.parametrize("user,shown", [(ALEX, True), (BEA, False)])
+def test_delete_link(client, api, user, shown):
+    """Only the owner is offered deletion."""
+    sign_in(client, user_id=user)
+    api.return_value = reply(200, [GROUP])
+    assert (DELETE_PATH in client.get("/groups").text) == shown
+
+
+def test_delete(client, api, context):
+    """Warn first, then delete only after a confirmed form."""
+    sign_in(client, user_id=ALEX)
+    page = client.get(DELETE_PATH)
+    assert page.status_code == 200 and "Delete Dinner?" in page.text
+    assert "can’t be undone" in page.text
+    assert client.post(DELETE_PATH).status_code == 400
+    api.assert_not_called()
+    api.return_value = reply(204, None)
+    done = client.post(DELETE_PATH, data=FORM)
+    assert (done.status_code, done.location) == (303, "/groups")
+    assert api.call_args.args[0] == "DELETE"
+    assert api.call_args.args[1].endswith(f"/api/groups/{GROUP['id']}")
+    context.assert_called_with(GROUP["id"])
+
+
+def test_delete_refusals(client, api, context):
+    """Send the owner to Balances when someone still owes money."""
+    sign_in(client, user_id=ALEX)
+    for code, status, message in (
+        ("unsettled_balance", 409, "Everyone needs a $0 balance"),
+        ("pending_repayment", 409, "waiting for the recipient"),
+        ("service_unavailable", 503, "Couldn’t confirm"),
+    ):
+        api.return_value = reply(status, {"error": code})
+        response = client.post(DELETE_PATH, data=FORM)
+        assert response.status_code == status and message in response.text
+        linked = f"/groups/{GROUP['id']}/balances" in response.text
+        assert linked == (status == 409)
+    api.reset_mock()
+    sign_in(client, user_id=BEA)
+    assert client.get(DELETE_PATH).status_code == 403
+    assert client.post(DELETE_PATH, data=FORM).status_code == 403
+    api.assert_not_called()
+    assert context.called
+
+
 def test_outage_is_not_an_empty_list(client, api):
     """Never tell a member they have no groups when the API failed."""
     sign_in(client)

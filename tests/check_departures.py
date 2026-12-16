@@ -126,6 +126,45 @@ def check_race(friends, rounds=25):
     print(f"{rounds} simultaneous bills and removals passed: {sorted(outcomes)}")
 
 
+def check_deleting(friends):
+    """Delete a group only once it is settled, and leave other groups alone."""
+    kept, group = friends.group(), friends.group()
+    path = f"/groups/{group['id']}"
+    for saved in (kept, group):
+        assert friends.bill(saved, "alex", "alex", "bea").status_code == 201
+    friends.call("bea", "DELETE", path, 403)
+    assert friends.call("alex", "DELETE", path, 409)["error"] == "unsettled_balance"
+    receipt = {"payer_id": friends.ids["bea"], "recipient_id": friends.ids["alex"]}
+    receipt["amount_cents"] = 1000
+    friends.call(
+        "alex", "POST", f"{path}/repayments", 201, body=receipt, key=str(uuid4())
+    )
+    friends.call("alex", "DELETE", path, 204)
+    friends.call("alex", "GET", path, 403)
+    assert len(friends.call("cam", "GET", f"/groups/{kept['id']}/expenses")) == 1
+    print("Settled deletion passed", flush=True)
+
+
+def check_delete_race(friends, rounds=25):
+    """Never save a bill in a group that is deleted at the same moment."""
+    outcomes = set()
+    for step in range(rounds):
+        group = friends.group()
+        with ThreadPoolExecutor(2) as pool:
+            bill = pool.submit(late_bill, friends, group, step * 0.004)
+            gone = pool.submit(friends.send, "alex", "DELETE", f"/groups/{group['id']}")
+            result = bill.result().status_code, gone.result().status_code
+        assert result[0] in (201, 403, 404, 409) and result[1] in (204, 409), result
+        assert result != (201, 204), "a bill was saved in a deleted group"
+        outcomes.add(result)
+    assert {result[1] for result in outcomes} == {204, 409}, outcomes
+    database = friends.app.extensions["mongo"]
+    groups = database.groups.distinct("_id")
+    for name in ("expenses", "repayments"):
+        assert not database[name].count_documents({"group_id": {"$nin": groups}})
+    print(f"{rounds} simultaneous bills and deletions passed: {sorted(outcomes)}")
+
+
 if __name__ == "__main__":
     if os.getenv("RUNITBACK_LOCAL_SEED") != "1":
         raise SystemExit("Requires isolated local Compose.")
@@ -136,3 +175,5 @@ if __name__ == "__main__":
     check_settling(FRIENDS)
     check_leaving(FRIENDS)
     check_race(FRIENDS)
+    check_deleting(FRIENDS)
+    check_delete_race(FRIENDS)

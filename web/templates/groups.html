@@ -44,7 +44,9 @@
           </div>
         </form>
       </details>
-      {% if session.user_id != group.owner_id %}
+      {% if session.user_id == group.owner_id %}
+        <p class="leave"><a href="{{ url_for('group_pages.delete', group_id=group.id) }}">Delete group</a></p>
+      {% else %}
         <p class="leave"><a href="{{ url_for('group_pages.remove', group_id=group.id, user_id=session.user_id) }}">Leave group</a></p>
       {% endif %}
     </article>

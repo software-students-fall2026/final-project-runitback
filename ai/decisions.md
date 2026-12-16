@@ -486,3 +486,11 @@ built yet.
 Deleting a group will be for the owner only and will also require everyone to
 be settled, so an owner cannot erase a debt. Yash considered a prompt to
 settle up when deletion is refused and deferred it.
+
+## December 16, 2026 — Yash's group deletion
+
+Yash agreed that only the owner may delete a group, and only when everyone is
+settled. Bills and payments are deleted with the group in one transaction, so
+none are left without a group. Hiding the group and keeping its records was the
+alternative, but nobody could open them. Saving a bill updates the group record,
+so a bill and a deletion at the same moment cannot both succeed.

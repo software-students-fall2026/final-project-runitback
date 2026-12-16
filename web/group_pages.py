@@ -20,6 +20,7 @@ from web.balance_client import valid_id
 from web.group_client import (
     GroupError,
     create_group,
+    delete_group,
     join_group,
     list_groups,
     remove_member,
@@ -132,10 +133,9 @@ def rename(group_id):
     return redirect(url_for(".groups"), code=303)
 
 
-def _departure_error(error, leaving):
+def _refusal(error, who):
     """Say what to do next. Balances can fix only the first two."""
     if error.code == "unsettled_balance":
-        who = "You need" if leaving else "They need"
         return f"{who} a $0 balance first. Settle up, then try again."
     if error.code == "pending_repayment":
         return (
@@ -149,6 +149,22 @@ def _departure_error(error, leaving):
     return "Couldn’t confirm the change. Check your groups before trying again."
 
 
+def _confirm(template, who, change, **context):
+    """Show a confirmation page, and make the change only when it is submitted."""
+    message, unsettled, status = None, False, 200
+    if request.method == "POST":
+        try:
+            change()
+            return redirect(url_for(".groups"), code=303)
+        except GroupError as error:
+            if error.status == 401:
+                return redirect("/login")
+            message, status = _refusal(error, who), error.status
+            unsettled = error.code in ("unsettled_balance", "pending_repayment")
+    page = render_template(template, error=message, unsettled=unsettled, **context)
+    return page, status
+
+
 @pages.route("/groups/<group_id>/members/<user_id>/remove", methods=["GET", "POST"])
 @login_required
 def remove(group_id, user_id):
@@ -159,24 +175,28 @@ def remove(group_id, user_id):
         return _groups("That person isn’t in the group.", 404)
     if not leaving and group["owner_id"] != session["user_id"]:
         abort(403)
-    message, unsettled, status = None, False, 200
-    if request.method == "POST":
-        try:
-            remove_member(session["session_id"], group_id, user_id)
-            return redirect(url_for(".groups"), code=303)
-        except GroupError as error:
-            if error.status == 401:
-                return redirect("/login")
-            message, status = _departure_error(error, leaving), error.status
-            unsettled = error.code in ("unsettled_balance", "pending_repayment")
-    page = render_template(
+    return _confirm(
         "depart.html",
+        "You need" if leaving else "They need",
+        lambda: remove_member(session["session_id"], group_id, user_id),
         group=group,
         user_id=user_id,
-        error=message,
-        unsettled=unsettled,
     )
-    return page, status
+
+
+@pages.route("/groups/<group_id>/delete", methods=["GET", "POST"])
+@login_required
+def delete(group_id):
+    """Confirm before the owner deletes the group for everyone."""
+    group = require_group(group_id)
+    if group["owner_id"] != session["user_id"]:
+        abort(403)
+    return _confirm(
+        "delete_group.html",
+        "Everyone needs",
+        lambda: delete_group(session["session_id"], group_id),
+        group=group,
+    )
 
 
 # Saving a code changes nothing on the server, so links can use GET.

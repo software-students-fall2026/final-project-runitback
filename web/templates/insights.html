@@ -6,8 +6,10 @@
     <title>RunItBack Insights</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='insights.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='group_nav.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='site_header.css') }}">
   </head>
   <body>
+    {% include "site_header.html" %}
     <main class="dashboard">
       {% include "group_nav.html" %}
       <h1>Group Insights</h1>

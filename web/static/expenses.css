@@ -7,9 +7,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 .wrap { width: min(1040px, 92%); margin: auto; }
-header { background: white; border-bottom: 1px solid #dce3db; }
-.brand, .group, .bill { display: flex; align-items: center; gap: 12px; }
-.brand { padding: 18px 0; font-weight: 800; font-size: 1.2rem; letter-spacing: -.04em; }
+.group, .bill { display: flex; align-items: center; gap: 12px; }
 .group { margin: 40px 0 24px; flex-wrap: wrap; }
 h1, h2 { margin: 0; letter-spacing: -.04em; line-height: 1.2; overflow-wrap: anywhere; }
 h1 { font-size: clamp(2rem, 5vw, 2.75rem); }

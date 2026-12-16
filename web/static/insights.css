@@ -1,5 +1,6 @@
 :root { font-family: system-ui, sans-serif; color: #172033; background: #f5f7fb; }
-.dashboard { max-width: 68rem; margin: 2rem auto; padding: 0 1rem; }
+body { margin: 0; }
+.dashboard { width: min(1040px, 92%); margin: 2rem auto; }
 .filters, .metrics, .charts { display: grid; gap: 1rem; }
 .filters { grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); align-items: end; }
 .filters label { display: grid; gap: .3rem; }

@@ -6,9 +6,10 @@
     <title>{% block title %}{% endblock %} · RunItBack</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='groups.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='group_nav.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='site_header.css') }}">
   </head>
   <body>
-    <header><div class="wrap bar"><span>RunItBack</span>{% if session.user_id %}<nav><a href="{{ url_for('group_pages.groups') }}">Groups</a> <a href="{{ url_for('auth.account') }}">Account</a></nav>{% endif %}</div></header>
+    {% include "site_header.html" %}
     <main class="wrap">{% block content %}{% endblock %}</main>
   </body>
 </html>

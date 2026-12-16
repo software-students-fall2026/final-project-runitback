@@ -1,5 +1,6 @@
 """Verify account-to-group navigation and expense access through the real factory."""
 
+import re
 from unittest.mock import Mock, patch
 
 import pytest
@@ -52,6 +53,23 @@ def test_navigation(http, signed_in):
     get.reset_mock()
     assert signed_in.post(f"/groups/{GID}/expenses").status_code == 400
     get.assert_not_called()
+
+
+@pytest.mark.parametrize("page", ["", "/expenses", "/balances", "/insights"])
+@patch("web.group_pages.requests.Session")
+def test_shared_header(http, signed_in, page):
+    """Every group page has the same logo, name and links, even in an outage."""
+    get = http.return_value.__enter__.return_value.get
+    get.return_value.status_code = 200
+    get.return_value.json.return_value = GROUP
+    # The group loads, but Insights data after it does not.
+    get.side_effect = [get.return_value, Timeout()]
+    with patch("web.group_pages.list_groups", return_value=[GROUP]):
+        text = signed_in.get(f"/groups/{GID}{page}" if page else "/groups").text
+    headers = re.findall(r"<header.*?</header>", text, re.S)
+    assert len(headers) == 1 and "site_header.css" in text
+    assert "<svg" in headers[0] and "RunItBack" in headers[0]
+    assert re.findall(r'href="([^"]+)"', headers[0]) == ["/", "/groups", "/account"]
 
 
 @patch("web.group_pages.requests.Session")

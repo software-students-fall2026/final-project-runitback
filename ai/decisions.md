@@ -134,3 +134,16 @@ a service directory and separate database wrappers would add structure
 before the team needs it. Keep calculations independent of Flask so tests
 can check cent totals and stable allocations by user ID. Use the README
 for setup and one API reference when the shared contracts are introduced.
+
+Brian limited the first change to a live connection check. The web app
+requests `GET /api/health` on each page load with a two-second timeout.
+A static success message could hide an outage. Stopping and restarting
+the API lets a reviewer check failure and recovery without a database.
+With one call there is no shared HTTP client module yet.
+
+Brian also chose an optional `API_URL` because a hardcoded loopback address
+would point back to the web container when the API runs separately. Reading
+it with Python's `os.getenv` at startup preserves the existing local default
+without a settings module or extra dependency. Tests check the requested
+health URL with and without an override. A local test on port 5082 verified
+the override independently of Docker.

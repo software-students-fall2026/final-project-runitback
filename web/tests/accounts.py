@@ -1,4 +1,4 @@
-"""Synthetic account adapter for unit tests only."""
+"""Synthetic account adapter for tests and the loopback preview only."""
 
 from threading import Lock
 from uuid import uuid4
@@ -10,7 +10,8 @@ _HASH_METHOD = "scrypt:32768:8:3"
 class MemoryAccounts:
     """Process-local account storage for tests only."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, fixture_ids=None) -> None:
+        self._fixture_ids = fixture_ids or {}
         self._users: dict[str, tuple[str, str]] = {}
         self._lock = Lock()
         self._sessions = {}
@@ -30,7 +31,7 @@ class MemoryAccounts:
         with self._lock:
             if username in self._users:
                 return None
-            user_id = uuid4().hex
+            user_id = self._fixture_ids.get(username) or uuid4().hex
             self._users[username] = (user_id, password_hash)
             return user_id
 

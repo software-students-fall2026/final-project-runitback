@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "first_saved": "2026-12-16T10:00:33+00:00",
+  "branches": [
+    "codex/theo-balances-ui"
+  ],
+  "tool": "codex",
+  "session_id": "01a27e4b-5674-7031-af8c-08f4938c10b4",
+  "git_user_name": "theoegoldstine",
+  "git_user_email": "theogoldstine1@gmail.com",
+  "repository_url": "https://github.com/software-students-fall2026/final-project-runitback.git",
+  "last_saved": "2026-12-16T10:58:24+00:00",
+  "last_event": "Stop",
+  "source_file": "rollout-2026-12-16T03-59-56-01a27e4b-5674-7031-af8c-08f4938c10b4.jsonl",
+  "source_sha256": "ccdeabae1477ecb5bf8ec8d1dd0c4bf2f621933a3b98cb7497d1f122777b224e",
+  "copy": {
+    "records": 721,
+    "skipped": 0,
+    "shortened": 73,
+    "redacted": 10,
+    "unreadable": 0,
+    "limits": [
+      4000,
+      1500
+    ]
+  },
+  "saves": 13
+}

@@ -656,3 +656,95 @@ session context as Undo. Both use one DELETE with the original version.
 The API checks membership, creator and saved parties again. Retaining the
 existing submission key blocks delayed creates without a second balance
 adjustment. A stale or uncertain result requires reloading history.
+
+## December 16, 2026 — Theo's isolated repayment checks
+
+Theo approved reserving pending amounts against both parties in the group.
+Checking balances and then inserting separately could let two $20 payments
+claim the same $30. Codex chose a conditional write against one group
+version, with a synchronized test store. Only a known stale version permits
+a retry. After an uncertain write, reload history. A proposed UUID per
+submission lets users make separate equal payments without counting a retry
+twice. Header compatibility and atomic MongoDB writes remain open.
+
+In a cross-check, Codex found that entering a separate $10 receipt could
+silently confirm an existing $10 payment. Under Theo’s safety requirements,
+Codex chose to return `409 request_conflict` for a matching pending payment.
+The recipient must review that payment by ID first. Repeating a saved
+request still returns the original record.
+
+Codex also ran 20 races against a temporary MongoDB test adapter. In each
+race, only one of two $20 submissions against $30 succeeded. The test used
+a conditional update on a single temporary document. The team still needs
+to agree on coordinating writes across real expenses and memberships.
+
+A corrupt reservation could inflate the available amount. Codex added
+checks to return `503 unavailable` before a write if the saved group data is
+invalid. The backend unit tests exercise this with a synchronized test store.
+
+## December 16, 2026 — Theo's protected repayment routes
+
+Theo approved testing a Flask blueprint with injected session, membership
+and store checks. This lets the team exercise the full request flow without
+copying unfinished account code or enabling production writes before the
+owners agree on atomic updates. Balances, repayment limits and departure
+checks use the same active bills. Deleted expense markers preserve submission
+keys and must never create debt.
+
+## December 16, 2026 — Theo’s balances preview
+
+Theo approved a test-only Flask preview while the repayment API is pending.
+Registering the page now with sample data as a fallback could make an outage
+look like a real balance. Only tests supply API responses. The page keeps
+pending payments out of the official balance but reserves them on both sides
+so the form shows how much is still available with each member.
+Theo chose a review step over one-click recording so members can check who
+paid whom and how much before recording money exchanged outside RunItBack.
+The proposed idempotency header still needs Brian’s compatibility review.
+
+Codex found a mismatch during review. A separate $10 receipt could create
+a new entry in the preview but confirm an existing pending payment in the
+service. Matching amounts alone cannot identify which payment was received.
+Codex chose to prompt for review of the pending payment by ID first. A
+separate equal receipt can then be recorded. A true retry uses the same key.
+The preview and service now return `409 request_conflict` for an ambiguous
+receipt without changing balances or history. Senders can still record
+equal payments.
+
+## December 16, 2026 — Theo’s protected balances page
+
+Theo approved injecting the host’s login check and group loader while the
+team integrates its branches. Importing unfinished modules would block
+independent tests. The page checks the group and signed-in identity before
+calling the API and leaves session validation and CSRF protection with the
+host. Only tests register the blueprint. Keeping the preview separate lets
+an API failure surface without showing sample payments.
+
+## December 16, 2026 — Theo's API CI checks
+
+Theo approved a read-only API workflow on pushes and pull requests to main.
+Combined coverage could hide gaps in API tests, so only API unit tests count
+toward its 80% minimum. A separate run tests both apps and the shared
+dinner fixture together. The existing image check starts without MongoDB
+and cannot show recovery. A disposable MongoDB on an internal network lets
+the same running API lose and regain readiness without using a developer's
+database or host ports.
+Publishing and deployment are deferred for separate review.
+
+Codex verified readiness over HTTP with a temporary MongoDB 8 instance
+and the same local Gunicorn worker before, during and after the outage.
+Readiness returned 200, 503 and 200. Health stayed at 200.
+
+Theo asked for a live check before committing. On December 16, Codex
+ran the six workflow commands in a temporary Ubuntu 24.04 ARM64 VM
+with Python 3.12 and Docker 29.1.3. This kept Docker off the host and
+tested the image without publishing. The combined run passed 204 tests.
+One Insights test skipped because that module is absent on this branch.
+
+The API container ran without root privileges. Health stayed at 200 and
+readiness changed from 200 to 503 and back to 200 across a MongoDB
+restart. A deliberately incorrect health response failed the check in a
+disposable copy. Both runs cleaned up their resources. A separate test
+with a temporary volume preserved a sample record. The workflow itself
+uses temporary in-memory storage to test reconnection. The GitHub-hosted
+runner, checkout and Python setup actions still need verification.

@@ -24,6 +24,13 @@ from the root in the combined environment to test failure and recovery.
 when the API is unavailable. The status page at `/` checks API connectivity.
 Run `web/.venv/bin/python -m pytest web/tests/test_app.py` from the root.
 
+## Check the API image alone
+
+From the root, `docker build -t runitback-api:local api` builds the API.
+Run `sh api/tests/check_image.sh` to build and test the non-root Gunicorn
+server without networking. It checks HTTP 200 for liveness and HTTP 503
+for readiness without a database. The test removes its container on exit.
+
 ## Run locally
 
 Use Python 3.12 and two terminals. Start each in the repository root.

@@ -187,3 +187,10 @@ now have different dependencies, combined tests install both sets.
 Brian reused the /health handler from Mihir's PR #2 at b94f453. An API
 outage should leave the web process healthy so it can report the outage.
 The web test verifies that checking liveness makes no API request.
+
+## December 15, 2026 — Brian's API container
+
+Brian chose a separate image built from api/ so the API can be tested
+and delivered independently. The image follows the Python and Gunicorn
+pattern from Mihir's web Dockerfile. Its health check tests the process
+even when MongoDB is down. The standalone test exercises this distinction.

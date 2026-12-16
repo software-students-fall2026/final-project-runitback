@@ -59,3 +59,4 @@ details :focus-visible { outline: 3px solid #3c8768; outline-offset: 2px; }
 .portion input { min-width: 0; text-align: right; padding: 9px; font-size: 1rem; color: #142f26; }
 .members small { margin-bottom: 8px; }
 [hidden] { display: none; }
+#exclusion { margin-bottom: 12px; padding: 10px; background: #fff5db; color: #684600; border-radius: 8px; }

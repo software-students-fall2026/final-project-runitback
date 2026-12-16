@@ -20,11 +20,18 @@ function updateSummary() {
   document.querySelector("#terms").textContent =
     payer.selectedOptions[0].text + " paid · " + split + " · " + when;
 
-  // Keep hidden drafts in the form for switching methods and validation errors.
+  const notice = document.querySelector("#exclusion");
+  notice.hidden = count === members.length || method.value === "equal";
+  notice.textContent = method.value === "shares"
+    ? "Only selected people split the full bill. Their shares will be recalculated."
+    : "Excluded values won’t count. Check the remaining total before saving.";
+
+  // Excluded drafts survive re-selection here but never leave the browser.
   for (const field of form.querySelectorAll("[data-mode]")) {
     const person = field.closest(".person");
-    field.hidden = field.dataset.mode !== method.value ||
-      (person !== null && !person.querySelector("input[type=checkbox]").checked);
+    const excluded = person && !person.querySelector("input[type=checkbox]").checked;
+    if (person) field.querySelector("input").disabled = excluded;
+    field.hidden = field.dataset.mode !== method.value || Boolean(excluded);
   }
 }
 

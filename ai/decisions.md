@@ -408,3 +408,12 @@ sends only the selected participants and active method to the API. It converts
 dollars to cents and percentages to basis points. Shares use positive whole
 numbers. The existing API checks totals and calculates allocations so the
 web form cannot introduce a second rounding rule.
+
+## December 16, 2026 — Excluding people after custom entry
+
+Brian asked whether exclusions could change a bill silently. Exact and
+percentage splits retain the remaining inputs and require a valid total.
+Shares use relative weights, so removing a person changes the denominator.
+The form now explains this before submission. Excluded values stay in the
+browser for re-selection until submission. The web server independently
+filters by participant ID even if a request includes stale fields.

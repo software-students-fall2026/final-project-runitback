@@ -227,3 +227,28 @@ def test_split_error_keeps_drafts(entry, mode, message):
     assert f'value="{second}" selected' in response.text
     assert f'value="{first}" checked' in response.text
     assert f'value="{third}" checked' not in response.text
+
+
+@pytest.mark.parametrize(
+    "mode,values",
+    [
+        ("exact", ["5", "3", "2"]),
+        ("percentage", ["50", "30", "20"]),
+        ("shares", ["5", "3", "2"]),
+    ],
+)
+def test_exclude_after_typing(entry, mode, values):
+    """Never transfer an excluded value or silently rescale remaining inputs."""
+    client, write, form, _ = entry
+    first, excluded, last = GROUP["member_ids"]
+    form.update(amount="10", split_type=mode, participant_ids=[first, last])
+    for uid, value in zip(GROUP["member_ids"], values):
+        form[f"{mode}_{uid}"] = value
+    if mode != "shares":
+        write.side_effect = ExpenseError(400, "invalid_split_total")
+    reply = client.post(URL, data=form)
+    assert reply.status_code == (303 if mode == "shares" else 400)
+    data = write.call_args.args[2]
+    assert excluded not in data["participant_ids"]
+    scale = {"exact": 100, "percentage": 1000, "shares": 1}[mode]
+    assert data["split_values"] == {first: 5 * scale, last: 2 * scale}

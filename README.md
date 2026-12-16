@@ -85,7 +85,9 @@ both images using temporary sample directories.
 ## Test the Compose stack
 
 With ports 5001 and 5002 free, run `sh tests/check_compose.sh` from the
-root. It starts a separate Compose project, checks the web page, writes a
+root with Python 3 available. The script pins the base Compose file, ignores
+local overrides and checks the database target and project volume before
+starting services or enabling cleanup. It checks the web page, writes a
 sample document through the API's PyMongo connection, stops and recreates
 MongoDB, and checks readiness, liveness and persistence. It removes its own
 test containers, volume and local Compose images on exit.

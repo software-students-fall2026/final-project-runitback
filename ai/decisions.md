@@ -225,3 +225,9 @@ Brian requested a clean installation check. Launching app.py inside its
 directory broke package-qualified imports in a nested feature example.
 Start both modules from the repository root to match Gunicorn and pytest.
 This avoids adding custom search paths to teammate environments.
+
+## December 16, 2026 — Brian's recovery test isolation
+
+Theo found that a separate project name still allowed local overrides to
+redirect writes and cleanup. Brian chose to pin the base file and validate
+the resolved MongoDB target and project volume before startup or cleanup.

@@ -1,8 +1,42 @@
 #!/bin/sh
 # Use a separate project and volume so the developer's database stays intact.
 set -eu
+cd "$(dirname "$0")/.."
 project="runitback-test-$(date +%s)-$$"
-compose() { docker compose -p "$project" "$@"; }
+compose() {
+    docker compose --env-file /dev/null -f "$PWD/docker-compose.yml" -p "$project" "$@"
+}
+
+# Verify the effective database and volume before even installing the cleanup trap.
+config=$(compose config --format json)
+printf '%s' "$config" | python3 -c '
+import json
+import sys
+
+project = sys.argv[1]
+config = json.load(sys.stdin)
+services = config["services"]
+env = services["api"]["environment"]
+volumes = config.get("volumes", {})
+volume = volumes.get("mongo-data", {})
+mounts = services["mongo"].get("volumes", [])
+if (
+    config["name"] != project
+    or env.get("MONGO_URI") != "mongodb://mongo:27017"
+    or env.get("MONGO_DBNAME") != "runitback"
+    or set(volumes) != {"mongo-data"}
+    or volume.get("name") != project + "_mongo-data"
+    or volume.get("external")
+    or volume.get("driver_opts")
+    or volume.get("driver", "local") != "local"
+    or len(mounts) != 1
+    or mounts[0]["type"] != "volume"
+    or mounts[0].get("source") != "mongo-data"
+    or mounts[0]["target"] != "/data/db"
+):
+    sys.exit("Unsafe Compose recovery configuration")
+' "$project"
+echo "Isolation verified for $project" >&2
 trap 'compose down -v --rmi local' EXIT
 compose up --build -d --wait --wait-timeout 90
 

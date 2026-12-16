@@ -286,3 +286,7 @@ Keep existing allocations for unchanged split inputs, including older ties.
 
 Brian extended the same check to deletion so a stale page cannot erase a
 newer edit. Current group access must still be checked before calling the store.
+
+Exercise the real MongoDB filters in the existing isolated Compose check.
+A simulated lost response after an actual update covers the case that a
+mocked failure before writing cannot demonstrate.

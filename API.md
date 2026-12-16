@@ -185,3 +185,6 @@ Switching to a different custom split requires its new values.
 Deletion also requires `expected_version` and the creator. A stale delete
 returns the same 409 as a stale edit. These operations are internal. No
 expense routes are enabled until authentication and membership checks exist.
+
+Run `sh tests/check_compose.sh` for the expense lifecycle in a disposable
+MongoDB stack, including a simulated timeout after a successful database write.

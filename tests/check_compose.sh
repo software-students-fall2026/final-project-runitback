@@ -38,4 +38,5 @@ from api.app import create_app
 db = create_app().extensions["mongo"]
 assert db.probe.find_one({"_id": "check"}) is not None
 PYTHON
+compose exec -T api python - < tests/check_expense_store.py
 echo 'Web, API, MongoDB recovery and volume persistence passed'

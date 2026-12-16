@@ -1,0 +1,48 @@
+name: API CI
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install both applications and CI tools
+        run: >-
+          python -m pip install -r api/requirements.txt -r web/requirements.txt
+          black==26.12.0 pylint==4.2.0
+
+      - name: Check formatting
+        run: python -m black --check api tests/test_contracts.py tests/check_api_http.py tests/test_api_ci.py
+
+      - name: Lint API and CI checks
+        run: python -m pylint api tests/test_contracts.py tests/check_api_http.py tests/test_api_ci.py
+
+      - name: Require 80% API unit coverage
+        shell: bash
+        env:
+          COVERAGE_FILE: ${{ runner.temp }}/.coverage-api
+        run: |
+          python -m coverage run --source=api --omit='*/tests/*' -m pytest api/tests
+          python -m coverage report -m --fail-under=80
+
+      - name: Test both applications, shared fixtures and CI failure paths together
+        run: python -m pytest api/tests web/tests tests/test_contracts.py tests/test_api_ci.py
+
+      - name: Build API and check MongoDB outage and recovery
+        run: sh tests/check_api_image.sh

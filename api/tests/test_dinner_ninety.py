@@ -4,6 +4,8 @@ import json
 from copy import deepcopy
 from pathlib import Path
 
+from bson import ObjectId
+
 from api.insights import detailed_group_insights, group_insights
 from api.tests.test_insights_calculations import InsightDatabase
 
@@ -34,7 +36,13 @@ class Collection:
 def load_dinner_ninety():
     """Load the test-only team-plan fixture without touching shared examples."""
     fixture_path = Path(__file__).parent / "fixtures" / "dinner_ninety.json"
-    return json.loads(fixture_path.read_text(encoding="utf-8"))
+    dinner = json.loads(fixture_path.read_text(encoding="utf-8"))
+    group_id = ObjectId("111111111111111111111111")
+    dinner["group"]["id"] = group_id
+    for expense in dinner["expenses"]:
+        if expense["group_id"] == "dinner":
+            expense["group_id"] = group_id
+    return dinner
 
 
 def test_ninety_dollar_dinner_preserves_spending_despite_repayment():
@@ -46,7 +54,7 @@ def test_ninety_dollar_dinner_preserves_spending_despite_repayment():
         "repayments": Collection(dinner["repayments"]),
     }
 
-    result = group_insights(InsightDatabase(database), "dinner", "alex")
+    result = group_insights(InsightDatabase(database), dinner["group"]["id"], "alex")
     shares = {
         user["id"]: sum(
             allocation["amount_cents"]
@@ -71,7 +79,9 @@ def test_detailed_ninety_dollar_dinner_returns_metrics_and_charts():
         "expenses": Collection(dinner["expenses"]),
     }
 
-    result = detailed_group_insights(InsightDatabase(database), "dinner", "alex")
+    result = detailed_group_insights(
+        InsightDatabase(database), dinner["group"]["id"], "alex"
+    )
 
     assert result["total_cents"] == 9000
     assert result["expense_count"] == 2

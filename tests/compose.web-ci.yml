@@ -1,0 +1,10 @@
+# Run the production image command on an isolated network, without host ports.
+services:
+  api:
+    ports: !reset []
+  web:
+    ports: !reset []
+    command: !reset null
+    environment:
+      SECRET_KEY: ${WEB_SMOKE_KEY:?disposable signing key required}
+      RUNITBACK_LOCAL_HTTP: !reset null

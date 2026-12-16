@@ -1,9 +1,31 @@
 # RunItBack
 
-The web app uses the API over HTTP. Only the API connects to MongoDB.
-It connects sign-in, groups, expenses, balances, repayments and Insights.
-See [API.md](API.md) for the contract and
-[tests/dinner.json](tests/dinner.json) for a split example.
+[![API CI](https://github.com/software-students-fall2026/final-project-runitback/actions/workflows/api.yml/badge.svg?branch=main)](https://github.com/software-students-fall2026/final-project-runitback/actions/workflows/api.yml)
+[![Web CI/CD](https://github.com/software-students-fall2026/final-project-runitback/actions/workflows/web-ci-cd.yml/badge.svg?branch=main)](https://github.com/software-students-fall2026/final-project-runitback/actions/workflows/web-ci-cd.yml)
+
+RunItBack helps groups split shared bills, see who owes whom and record
+repayments. The Flask web app calls the Flask API over HTTP. Only the API
+connects to MongoDB.
+
+[Team report](ai/report.md) · [API contract](API.md) · [Dinner example](tests/dinner.json)
+
+Built by [Brian Dai](https://github.com/BrianDai22),
+[Mihir Ganesan](https://github.com/mihirgan06),
+[Theo Goldstine](https://github.com/theoegoldstine),
+[Yash Pandya](https://github.com/yash-pandya9798) and
+[Linh Tran](https://github.com/katiettran).
+
+## Split a bill
+
+Open a group’s **Expenses**, enter a description and amount, then save.
+The default split is equal. You can change the payer, date and participants
+or split by exact amounts, percentages or shares. Splitting $10 among three
+people gives $3.34, $3.33 and $3.33. The lowest user ID gets the extra cent
+regardless of selection order.
+
+If you retry a confirmed repayment after the other person leaves, you may
+see a permission error. Check repayment history before trying again.
+The original confirmation still counts toward the balance.
 
 ## Manage groups
 
@@ -41,14 +63,21 @@ The local dashboard uses the signed-in member’s session. Spending excludes und
 
 ## Start all three services
 
-From the repository root with Docker Compose installed and ports 5001 and
-5002 free, run:
+Use Docker Desktop with Linux containers on Windows or macOS, or Docker
+Engine with the Compose plugin on Linux. Compose configures all three
+services locally. No `.env` file, database import or cloud account is
+required. The Dinner walkthrough below is optional.
+
+With ports 5001 and 5002 free, run these commands from the repository root
+in a terminal (PowerShell on Windows).
 
 ```sh
 docker compose up --build -d --wait
 docker compose ps
-curl -i http://127.0.0.1:5002/api/ready
 ```
+
+Open [API readiness](http://127.0.0.1:5002/api/ready) and check that
+`ready` is `true`.
 
 Open [RunItBack](http://127.0.0.1:5001/). Use three separate browser profiles
 or log out between signups. Register three local test accounts. For example,
@@ -90,9 +119,9 @@ default to `mongodb://127.0.0.1:27017` and `runitback`. Set overrides before
 starting the API. A local Python process cannot use Compose's internal
 `mongo` hostname. For expense and repayment transactions use Compose or another replica set.
 
-`GET /api/health` reports process liveness. `GET /api/ready` pings the
-configured database with a 1.5-second client timeout. During an outage
-expect 503 and `{"ready":false}`. The page shows **Backend API: Connected**
+`GET /api/health` reports process liveness. `GET /api/ready` makes a snapshot
+read from the configured database with a 1.5-second client timeout. During an
+outage, or with a standalone MongoDB that cannot serve snapshots, expect 503 and `{"ready":false}`. The page shows **Backend API: Connected**
 and **Database: Unavailable** during that outage. Refresh after recovery
 to see **Database: Ready**. An unreachable API or inconclusive readiness
 response leaves the database status **Unknown**.
@@ -119,6 +148,65 @@ Run `docker build -t runitback-web:local web` from the root, then
 `docker run --rm --env SECRET_KEY -p 127.0.0.1:5001:8080 runitback-web:local`.
 Check `curl -i http://127.0.0.1:5001/health` from another terminal.
 The standalone container has no API service at its default loopback address.
+
+## Verify and release the web image
+
+Run `sh tests/check_web_image.sh` from the root with Docker Compose supporting
+`!reset`. The check builds the current images and starts MongoDB, the API and
+web under a unique Compose project with no published ports. It checks login,
+signup and readiness, stops the API to verify that web stays live while
+readiness returns 503, then checks recovery. It removes its containers,
+networks, disposable volume and local image tags.
+
+## Publish and deploy
+
+[API CI](.github/workflows/api.yml) and
+[Web CI/CD](.github/workflows/web-ci-cd.yml) check every pull request to `main`
+and every push to `main`. Each requires 80% unit coverage and tests the real
+image. A pull request can never publish or deploy.
+
+After a push to `main` passes, the [release workflow](.github/workflows/release.yml)
+publishes the tested image to Docker Hub, tagged with the commit SHA and
+`latest`. If the repository variable `DEPLOY_ENABLED` is `true`, it then
+updates the DigitalOcean app and waits until `/ready` confirms that web, the
+API and MongoDB work together. Releases run one at a time because both services
+share one app. Each release deploys every image published for its commit and
+fails unless both services still have the expected tags at the end.
+
+| Repository setting | Type | Value |
+| --- | --- | --- |
+| `DOCKERHUB_USERNAME` | Secret | Docker Hub account that owns both images |
+| `DOCKERHUB_TOKEN` | Secret | Access token with read and write permission |
+| `DIGITALOCEAN_ACCESS_TOKEN` | Secret | Token with `app:read` and `app:update` |
+| `DO_APP_ID` | Variable | ID from the app's DigitalOcean address |
+| `DEPLOY_ENABLED` | Variable | `true` to deploy. Anything else only publishes |
+
+### Create the app once
+
+Both images need to be on Docker Hub first. Keep `DEPLOY_ENABLED` unset.
+
+1. In DigitalOcean App Platform, create an app from the Docker Hub image
+   `yash9798/runitback-web` with tag `latest`.
+2. Open **Settings**, edit the **App Spec** and upload
+   [deploy/app.yaml](deploy/app.yaml). It adds the API, which only web can reach.
+3. Add these encrypted variables.
+   - `MONGO_URI` on `api`: the connection string of a MongoDB replica set, such
+     as an Atlas cluster. Its user needs `readWrite` on `runitback` only.
+   - `SECRET_KEY` on `web`: the output of `openssl rand -hex 32`. Changing it
+     signs everyone out.
+4. Open `/ready` on the app's address and expect `{"ready":true}`.
+5. Set `DO_APP_ID`, then `DEPLOY_ENABLED`, in the GitHub repository variables.
+
+Never set `RUNITBACK_LOCAL_HTTP` or `RUNITBACK_LOCAL_SEED` on a public host.
+
+### Roll back
+
+Remove `DEPLOY_ENABLED` and let any running release finish. In the app spec,
+change the image tag of the affected service to the SHA of an earlier commit.
+Check `/ready` and sign in. Enable deployment again once the fix is on `main`.
+A rollback does not change stored data. The
+[optional offline verifier](tools/web_release/README.md) compares written
+release evidence only.
 
 ## Add a feature to either image
 
@@ -179,7 +267,7 @@ export RUNITBACK_LOCAL_HTTP=1
 web/.venv/bin/python -m web.app
 ```
 
-After installation, rerun only the last command in each terminal. Start
+In a new web terminal, repeat both exports before starting the app. Start
 both modules from the repository root so package imports work as in Docker.
 
 ## Check the connection

@@ -62,6 +62,8 @@ def main(argv=None):
         re.fullmatch(r"[0-9a-fA-F]{40}", sha) for sha in (args.sha, args.rollback_sha)
     ):
         parser.error("both commits must be 40 hexadecimal characters")
+    if "0" * 40 in (args.sha, args.rollback_sha):
+        parser.error("an all-zero commit does not exist")
     if args.sha.lower() == args.rollback_sha.lower():
         parser.error("rollback commit must differ from release")
 

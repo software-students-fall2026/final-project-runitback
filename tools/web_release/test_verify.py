@@ -88,6 +88,22 @@ def test_invalid_expectations(flag, value):
     assert error.value.code == 2
 
 
+@pytest.mark.parametrize("target", ["release", "rollback"])
+@pytest.mark.parametrize("flag", ["--sha", "--rollback-sha"])
+def test_zero_commit(tmp_path, target, flag):
+    """Git's all-zero ID names no commit, even if the evidence matches it."""
+    args = [*ARGS, "--target", target, flag, "0" * 40]
+    old = "a" if flag == "--sha" else "b"
+    data = json.loads(EXAMPLE.read_text(encoding="utf-8").replace(old * 40, "0" * 40))
+    if target == "rollback":
+        data["image"] = data["rollback_image"]
+    path = tmp_path / "zero.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(SystemExit) as error:
+        main([str(path), *args])
+    assert error.value.code == 2
+
+
 @pytest.mark.parametrize("raw", [None, b"{", b"\xff", b'{"ready":false,"ready":true}'])
 def test_unreadable(tmp_path, raw):
     """Missing, ambiguous and malformed inputs fail cleanly."""

@@ -6,12 +6,15 @@ from unittest.mock import Mock, call
 from uuid import UUID, uuid4
 
 import pytest
+from requests import Timeout
 
 from web.balance_page import dollars
 from web.tests.balance_preview import (
     BASE,
     BRIAN,
+    GROUP,
     MIHIR,
+    NAMES,
     PAYMENT,
     PENDING,
     THEO,
@@ -262,3 +265,188 @@ def test_review_one_of_two_receipts_then_back():
     data.history[0]["amount_cents"] -= 1
     assert _save(client, key).status_code == 409
     assert data.history[0]["status"] == "pending"
+
+
+def test_settled_empty_and_no_history():
+    """No row, a zero balance and a new group with no payments are distinct."""
+    page = create_app("mihir").test_client().get("/")
+    assert "Settled</h2>" in page.text and "Theo to Brian" in page.text
+    assert "<form" not in page.text
+    empty = create_app("empty").test_client().get("/")
+    assert "No balances yet" in empty.text and "$0.00" not in empty.text
+    api = DinnerAPI(THEO)
+    api.history.clear()
+    page = create_app(api=api).test_client().get("/")
+    assert "No repayments yet" in page.text
+    assert "Available to record</span><strong>$30.00" in page.text
+
+
+@pytest.mark.parametrize("reserved, limit", [(1900, 1100), (900, 1300)])
+def test_reserve_across_other_members(monkeypatch, reserved, limit):
+    """Theo paid Sam and Mihir paid Brian. The tighter limit wins."""
+    sam = f"{5:024x}"
+    monkeypatch.setitem(GROUP, "names", {**NAMES, sam: "Sam"})
+    monkeypatch.setitem(GROUP, "member_ids", list(GROUP["names"]))
+    data = DinnerAPI(THEO)
+    data.net = {BRIAN: 2000, MIHIR: -1000, THEO: -3000, sam: 2000}
+    data.history = [
+        {**PENDING, "recipient_id": sam, "amount_cents": reserved},
+        {**PENDING, "id": f"{7:024x}", "payer_id": MIHIR, "amount_cents": 700},
+    ]
+    client = create_app(api=data).test_client()
+    page = client.get("/")
+    assert page.text.count('name="member"') == 2
+    assert f"Up to {dollars(limit)}" in page.text
+    bad = client.post("/", data=_review(amount=str(limit // 100) + ".01"))
+    assert bad.status_code == 400 and f"up to {dollars(limit)}" in bad.text
+    key = _key(client.post("/", data=_review(amount=str(limit // 100))))
+    data.history[1 if reserved == 900 else 0]["amount_cents"] += 1
+    assert _save(client, key).status_code == 409
+    assert not data.submissions
+
+
+@pytest.mark.parametrize(
+    "amount", ["", "0", "0.00", "-1", "+3", "20.01", "1e1", "0.001", "1,00", "9" * 50]
+)
+def test_invalid_amounts(amount):
+    """Reject extra precision, overpayments and non-dollar input without rounding."""
+    api = Mock(wraps=DinnerAPI(THEO))
+    response = create_app(api=api).test_client().post("/", data=_review(amount=amount))
+    assert response.status_code == 400
+    assert 'role="alert"' in response.text and 'aria-invalid="true"' in response.text
+    assert 'value="save"' not in response.text
+    assert api.call_args_list == READS
+
+
+@pytest.mark.parametrize("member", [THEO, MIHIR, "", "unknown"])
+def test_invalid_member(member):
+    """An ineligible recipient cannot be supplied manually."""
+    api = Mock(wraps=DinnerAPI(THEO))
+    response = create_app(api=api).test_client().post("/", data=_review(member))
+    assert response.status_code == 400 and 'role="alert"' in response.text
+    assert 'aria-invalid="true"' not in response.text
+    assert api.call_args_list == READS
+
+
+def test_wrong_actor_and_obsolete_review():
+    """A browser cannot approve an outgoing payment or carry a review across users."""
+    api = Mock(wraps=DinnerAPI(THEO))
+    client = create_app(api=api).test_client()
+    assert client.post("/", data=RECEIPT).status_code == 403
+    assert client.post("/", data={**RECEIPT, "payment_id": MIHIR}).status_code == 404
+    assert _save(client, "no-review").status_code == 409
+    key = _key(client.post("/", data=_review()))
+    with client.session_transaction() as state:
+        state["user_id"] = BRIAN
+    assert _save(client, key).status_code == 409
+    assert all(c.args[0] == "GET" for c in api.call_args_list)
+
+
+@pytest.mark.parametrize(
+    "status, code, message",
+    [
+        (401, "invalid_session", "Sign in again"),
+        (403, "forbidden", "don’t have access"),
+        (404, "not_found", "no longer available"),
+        (503, "unavailable", "couldn’t load"),
+    ],
+)
+def test_read_failures(status, code, message):
+    """Partial API success must not reveal group details or enable payments."""
+    api = Mock(
+        side_effect=[
+            DinnerAPI(THEO)("GET", BASE + "/balances"),
+            (status, {"error": code}),
+        ]
+    )
+    page = create_app(api=api).test_client().get("/")
+    assert page.status_code == status and message in page.text
+    assert "Dinner" not in page.text and "Brian" not in page.text
+    assert "<form" not in page.text
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"status": "missing"},
+        {"amount_cents": True},
+        {"amount_cents": 10.1},
+        {"group_id": BRIAN},
+        {"id": "../bad"},
+        {"created_at": "bad"},
+        {"confirmed_at": "2026-12-16T02:00:00Z"},
+    ],
+)
+def test_bad_history(change):
+    """An invalid repayment cannot silently make funds look available."""
+    api = DinnerAPI(THEO)
+    api.history[0].update(change)
+    page = create_app(api=api).test_client().get("/")
+    assert page.status_code == 503 and "<form" not in page.text
+
+
+def test_malformed_balances_and_missing_membership():
+    """Access is checked before calling the adapter. Incomplete data fails closed."""
+    data = DinnerAPI(THEO)
+    api = Mock(wraps=data)
+    client = create_app(api=api).test_client()
+    with client.session_transaction() as state:
+        state["user_id"] = f"{9:024x}"
+    assert client.get("/").status_code == 403
+    api.assert_not_called()
+    client = create_app(api=api).test_client()
+    data.net[MIHIR] = 0.0
+    assert client.get("/").status_code == 503
+    del data.net[MIHIR]
+    assert client.get("/").status_code == 503
+    data.net[MIHIR] = 0
+    data.history.append(PENDING.copy())
+    assert client.get("/").status_code == 503
+
+
+@pytest.mark.parametrize(
+    "body", [{"error": "unavailable"}, {}, {**PENDING, "amount_cents": 1}]
+)
+def test_unexpected_create_response(body):
+    """Do not claim success on a failed, missing or mismatched payment."""
+    data = DinnerAPI(THEO)
+    reads = [data(*c.args) for c in READS]
+    api = Mock(side_effect=reads * 2 + [(503 if "error" in body else 201, body)])
+    client = create_app(api=api).test_client()
+    page = _save(client, _key(client.post("/", data=_review())))
+    assert page.status_code == 503 and "couldn’t tell" in page.text
+    assert "<form" not in page.text
+
+
+@pytest.mark.parametrize("code", ["overpayment", "request_conflict"])
+def test_write_conflict(code):
+    """A final API conflict requires a fresh read."""
+    fixture = DinnerAPI(THEO)
+    reads = [fixture(*c.args) for c in READS]
+    api = Mock(side_effect=reads * 2 + [(409, {"error": code})])
+    client = create_app(api=api).test_client()
+    response = _save(client, _key(client.post("/", data=_review())))
+    assert response.status_code == 409
+    assert "Reload history" in response.text and "<form" not in response.text
+
+
+def test_uncertain_create_reloads_without_resend():
+    """A response can be lost after a successful create. Only history can tell."""
+    fixture = DinnerAPI(THEO)
+
+    def lose_response(method, path, **options):
+        result = fixture(method, path, **options)
+        if method == "POST":
+            raise Timeout
+        return result
+
+    api = Mock(side_effect=lose_response)
+    client = create_app(api=api).test_client()
+    key = _key(client.post("/", data=_review(amount="0.01")))
+    failed = _save(client, key)
+    assert failed.status_code == 503 and "couldn’t tell" in failed.text
+    assert "Reload history" in failed.text and "<form" not in failed.text
+    assert _save(client, key).status_code == 409
+    assert "$19.99" in client.get("/").text
+    assert len(fixture.history) == 2
+    assert sum(c.args[0] == "POST" for c in api.call_args_list) == 1

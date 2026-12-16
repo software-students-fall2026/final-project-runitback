@@ -383,3 +383,23 @@ skips when the module is absent. Codex also ran it with Linh's code at
 `d76179e` in an isolated copy and checked the API and dashboard with
 dummy session and database data. An intentional $70 pizza and $20 cab
 swap kept the total at $90 and failed the new comparison.
+
+## December 16, 2026 — Theo’s balances preview
+
+Theo approved a test-only Flask preview while the repayment API is pending.
+Registering the page now with sample data as a fallback could make an outage
+look like a real balance. Only tests supply API responses. The page keeps
+pending payments out of the official balance but reserves them on both sides
+so the form shows how much is still available with each member.
+Theo chose a review step over one-click recording so members can check who
+paid whom and how much before recording money exchanged outside RunItBack.
+The proposed idempotency header still needs Brian’s compatibility review.
+
+Codex found a mismatch during review. A separate $10 receipt could create
+a new entry in the preview but confirm an existing pending payment in the
+service. Matching amounts alone cannot identify which payment was received.
+Codex chose to prompt for review of the pending payment by ID first. A
+separate equal receipt can then be recorded. A true retry uses the same key.
+The preview and service now return `409 request_conflict` for an ambiguous
+receipt without changing balances or history. Senders can still record
+equal payments.

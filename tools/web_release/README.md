@@ -17,7 +17,8 @@ python3 verify.py example.json --repository example/web --service web \
 ```
 
 Expect `PASS: release evidence matches`. Both SHAs must be 40 hexadecimal
-characters and differ even when compared case-insensitively. Image tags
+characters, cannot be all zeroes and must differ even when compared
+case-insensitively. Image tags
 must match the supplied spelling exactly. Use a lowercase Docker Hub
 `namespace/name` without a registry host, scheme, tag or digest.
 

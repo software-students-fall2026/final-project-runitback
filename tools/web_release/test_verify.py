@@ -97,3 +97,12 @@ def test_unreadable(tmp_path, raw):
     with pytest.raises(SystemExit) as error:
         main([str(path), *ARGS])
     assert error.value.code == 2
+
+
+@pytest.mark.parametrize("target", ["release", "rollback"])
+@pytest.mark.parametrize("flag", ["--sha", "--rollback-sha"])
+def test_zero_commit_is_invalid(target, flag):
+    """Neither release nor rollback can use Git's missing-object marker."""
+    with pytest.raises(SystemExit) as error:
+        main([str(EXAMPLE), *ARGS, "--target", target, flag, "0" * 40])
+    assert error.value.code == 2

@@ -8,6 +8,7 @@ from api.insights import (
     GroupAccessDenied,
     GroupNotFound,
     InvalidPeriod,
+    detailed_group_insights,
     expense_date_filter,
     group_insights,
 )
@@ -32,8 +33,15 @@ class Collection:
         for document in self.documents:
             if document["group_id"] != query["group_id"]:
                 continue
+            if (
+                query.get("deleted") == {"$ne": True}
+                and document.get("deleted") is True
+            ):
+                continue
             date_range = query.get("expense_date")
             if date_range:
+                if "expense_date" not in document:
+                    continue
                 expense_date = document["expense_date"]
                 if expense_date < date_range["$gte"]:
                     continue
@@ -144,3 +152,46 @@ def test_group_insights_rejects_missing_and_unavailable_groups():
         group_insights(database, "private", "alex")
     with pytest.raises(GroupNotFound):
         group_insights(database, "unknown", "alex")
+
+
+@pytest.mark.parametrize("period", [{}, {"month": "2026-02"}, {"year": "2026"}])
+@pytest.mark.parametrize("keep_bill", [True, False])
+def test_undo_leaves_insights_unchanged(period, keep_bill):
+    """Ignore keyed Undo markers while retaining bills without a deleted flag."""
+    database = insight_database()
+    bills = database["expenses"].documents
+    bills.clear()
+    if keep_bill:
+        bills.append(
+            {
+                "group_id": "dinner",
+                "expense_date": "2026-02-01",
+                "amount_cents": 250,
+                "payer_id": "alex",
+            }
+        )
+    expected = detailed_group_insights(database, "dinner", "alex", **period)
+    marker = {
+        "_id": "undone",
+        "group_id": "dinner",
+        "creator_id": "bea",
+        "submission_key": "a" * 32,
+        "deleted": True,
+    }
+    bills.append(marker)
+    # A deleted document with bill fields must also be excluded from date filters.
+    bills.append(
+        dict(
+            marker,
+            _id="prior",
+            submission_key="b" * 32,
+            amount_cents=999,
+            expense_date="2026-02-02",
+            payer_id="bea",
+        )
+    )
+    assert group_insights(database, "dinner", "alex", **period) == {
+        "total_cents": 250 if keep_bill else 0,
+        "expense_count": int(keep_bill),
+    }
+    assert detailed_group_insights(database, "dinner", "alex", **period) == expected

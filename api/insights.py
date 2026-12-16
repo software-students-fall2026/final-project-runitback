@@ -60,7 +60,7 @@ def _authorized_expenses(database, group_id, actor_id, month=None, year=None):
     if actor_id not in group["member_ids"]:
         raise GroupAccessDenied
 
-    query = {"group_id": group_id}
+    query = {"group_id": group_id, "deleted": {"$ne": True}}
     if date_filter:
         query["expense_date"] = date_filter
     return group, list(database["expenses"].find(query))

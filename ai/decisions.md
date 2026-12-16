@@ -279,3 +279,7 @@ client unchanged so the other features keep their existing behavior.
 Read history by group ID. Filtering allocations by current membership would
 change past debts when somebody leaves. The read-only history and departure
 rules await team agreement.
+
+Brian chose one conditional update. Include creator, group and expected
+version in the write filter because another edit can land after the read.
+Keep existing allocations for unchanged split inputs, including older ties.

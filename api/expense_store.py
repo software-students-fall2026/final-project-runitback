@@ -5,7 +5,11 @@ from datetime import datetime, timezone
 from bson import ObjectId
 from pymongo.errors import PyMongoError
 
-from api.expenses import validate_expense_request
+from api.expenses import (
+    REQUIRED_EXPENSE_FIELDS,
+    serialize_expense,
+    validate_expense_request,
+)
 
 
 def _stored_fields(data):
@@ -61,3 +65,61 @@ def list_expenses(collection, group_id):
     return collection.find({"group_id": ObjectId(group_id)}).sort(
         [("expense_date", -1), ("_id", -1)]
     )
+
+
+def _write_filter(current, actor_id, expected_version):
+    """Check the caller's copy and repeat the conditions in the database write."""
+    if (
+        not isinstance(expected_version, int)
+        or isinstance(expected_version, bool)
+        or expected_version < 1
+    ):
+        raise ExpenseWriteError("invalid_version", 400)
+    if current["creator_id"] != ObjectId(actor_id):
+        raise ExpenseWriteError("forbidden", 403)
+    if current["version"] != expected_version:
+        raise ExpenseWriteError("expense_conflict", 409)
+    return {
+        "_id": current["_id"],
+        "group_id": current["group_id"],
+        "creator_id": current["creator_id"],
+        "version": expected_version,
+    }
+
+
+def _edit_fields(current, changes):
+    """Merge a partial edit with the saved inputs, never with client allocations."""
+    if not isinstance(changes, dict) or not changes:
+        raise ValueError("invalid_expense_fields")
+    public = serialize_expense(current)
+    inputs = {key: public[key] for key in REQUIRED_EXPENSE_FIELDS}
+    if (
+        "split_values" in public
+        and changes.get("split_type", public["split_type"]) == public["split_type"]
+    ):
+        inputs["split_values"] = public["split_values"]
+    merged = {**inputs, **changes}
+    fields = _stored_fields(merged)
+    if (
+        merged["amount_cents"] == public["amount_cents"]
+        and sorted(merged["participant_ids"]) == sorted(public["participant_ids"])
+        and merged["split_type"] == public["split_type"]
+        and merged.get("split_values") == public.get("split_values")
+    ):
+        fields["allocations"] = [row.copy() for row in current["allocations"]]
+    return fields
+
+
+def edit_expense(collection, current, actor_id, expected_version, changes):
+    """Store a validated edit and its allocations in one conditional update."""
+    query = _write_filter(current, actor_id, expected_version)
+    fields = _edit_fields(current, changes)
+    fields["version"] = expected_version + 1
+    fields["updated_at"] = datetime.now(timezone.utc)
+    update = {"$set": fields}
+    if "split_values" in current and "split_values" not in fields:
+        update["$unset"] = {"split_values": ""}
+    result = _write_once(collection.update_one, query, update)
+    if result.matched_count == 0:
+        raise ExpenseWriteError("expense_conflict", 409)
+    return {**query, "created_at": current["created_at"], **fields}

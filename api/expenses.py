@@ -4,7 +4,7 @@ from datetime import date, timezone
 
 from api.splits import calculate_split, is_user_id
 
-_REQUIRED = {
+REQUIRED_EXPENSE_FIELDS = {
     "description",
     "expense_date",
     "payer_id",
@@ -26,9 +26,9 @@ def _validate_date(value):
 
 def validate_expense_request(data):
     """Return fresh expense fields and calculated allocations for a full input."""
-    if not isinstance(data, dict) or not _REQUIRED <= data.keys():
+    if not isinstance(data, dict) or not REQUIRED_EXPENSE_FIELDS <= data.keys():
         raise ValueError("invalid_expense_fields")
-    if data.keys() - _REQUIRED - {"split_values"}:
+    if data.keys() - REQUIRED_EXPENSE_FIELDS - {"split_values"}:
         raise ValueError("invalid_expense_fields")
     description = data["description"]
     if not isinstance(description, str) or not description.strip():

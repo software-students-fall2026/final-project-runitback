@@ -172,3 +172,12 @@ configuration is unchanged.
 List only the requested group's expenses, newest expense date first, then
 descending ID. Preserve all saved allocations even when a participant is
 no longer a group member.
+
+An edit supplies the positive integer `expected_version` from the displayed
+expense separately from the editable fields. The handler must pass the
+server-loaded document and authenticated actor to the store. Missing or
+invalid versions return 400 `invalid_version`. A different creator receives
+403 `forbidden`. An outdated version or lost match returns 409
+`expense_conflict`. Reload before editing again. On success one conditional
+update saves the edited fields, allocations, update time and next version.
+Switching to a different custom split requires its new values.

@@ -1,15 +1,18 @@
 """Persistence for expenses after the caller has checked group access."""
 
 from datetime import datetime, timezone
+import re
 
 from bson import ObjectId
-from pymongo.errors import PyMongoError
+from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from api.expenses import (
     REQUIRED_EXPENSE_FIELDS,
     serialize_expense,
     validate_expense_request,
 )
+
+SUBMISSION_INDEX = {"group_id": 1, "creator_id": 1, "submission_key": 1}
 
 
 def _stored_fields(data):
@@ -46,23 +49,43 @@ def _write_once(operation, *args):
     try:
         result = operation(*args)
     except PyMongoError as exc:
+        if (
+            isinstance(exc, DuplicateKeyError)
+            and (exc.details or {}).get("keyPattern") == SUBMISSION_INDEX
+        ):
+            raise ExpenseWriteError("submission_key_reused", 409) from exc
         raise ExpenseWriteError("expense_reload_required", 503) from exc
     if not result.acknowledged:
         raise ExpenseWriteError("expense_reload_required", 503)
     return result
 
 
-def create_expense(collection, group_id, creator_id, data):
+def create_expense(collection, group_id, creator_id, data, key=None):
     """Insert the complete bill once and return its saved fields."""
     doc = prepare_expense(group_id, creator_id, data)
+    if key is not None:
+        if not re.fullmatch("[0-9a-f]{32}", key):
+            raise ValueError("invalid_submission_key")
+        # Ensure uniqueness before the first keyed insert, even with concurrent workers.
+        collection.create_index(
+            list(SUBMISSION_INDEX.items()),
+            unique=True,
+            partialFilterExpression={"submission_key": {"$exists": True}},
+        )
+        doc["submission_key"] = key
     result = _write_once(collection.insert_one, doc)
     doc["_id"] = result.inserted_id
     return doc
 
 
+def active_expense_query(group_id):
+    """Use for history, balances and insights, including bills predating Undo."""
+    return {"group_id": ObjectId(group_id), "deleted": {"$ne": True}}
+
+
 def list_expenses(collection, group_id):
     """Read the entire group history, including people who have since left."""
-    return collection.find({"group_id": ObjectId(group_id)}).sort(
+    return collection.find(active_expense_query(group_id)).sort(
         [("expense_date", -1), ("_id", -1)]
     )
 
@@ -128,6 +151,13 @@ def edit_expense(collection, current, actor_id, expected_version, changes):
 def delete_expense(collection, current, actor_id, expected_version):
     """An older page cannot delete a bill that has since changed."""
     query = _write_filter(current, actor_id, expected_version)
-    result = _write_once(collection.delete_one, query)
-    if result.deleted_count == 0:
+    if "submission_key" in current:
+        # Replacing in one write keeps the unique key reserved throughout Undo.
+        marker = {field: current[field] for field in SUBMISSION_INDEX}
+        marker["deleted"] = True
+        removed = _write_once(collection.replace_one, query, marker).matched_count
+    else:
+        # Unkeyed bills have no submission to protect against replay.
+        removed = _write_once(collection.delete_one, query).deleted_count
+    if not removed:
         raise ExpenseWriteError("expense_conflict", 409)

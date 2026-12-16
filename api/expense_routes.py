@@ -67,7 +67,13 @@ def create_expense_blueprint(require_session):
         data = _body()
         _check_people(data, members)
         try:
-            doc = store.create_expense(database.expenses, group_id, actor, data)
+            doc = store.create_expense(
+                database.expenses,
+                group_id,
+                actor,
+                data,
+                request.headers.get("Idempotency-Key"),
+            )
         except ValueError as error:
             return {"error": str(error)}, 400
         return serialize_expense(doc), 201
@@ -77,7 +83,7 @@ def create_expense_blueprint(require_session):
         actor = require_session()
         database = current_app.extensions["mongo"]
         current = database.expenses.find_one({"_id": _resource_id(expense_id)})
-        if current is None:
+        if current is None or current.get("deleted") is True:
             _reject("expense_not_found", 404)
         members = _members(database, current["group_id"], actor)
         if actor != current["creator_id"]:

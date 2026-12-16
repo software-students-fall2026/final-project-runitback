@@ -163,8 +163,21 @@ New expenses start at `version: 1`. The server sets the group, creator,
 creation time and version. The input excludes these fields. Stored payer,
 participant and allocation references are ObjectIds.
 
-An expense write makes one application-level call. If the database raises
-an error or does not acknowledge the write, the API maps the error to
+The web form sends an optional `Idempotency-Key` header on POST with 32
+lowercase hexadecimal characters. Reuse the key for the same submission.
+Generate a new key for each intentional purchase. Malformed keys return
+400 `invalid_submission_key`. The API keeps `submission_key` internal.
+A partial unique index on `(group_id, creator_id, submission_key)` applies
+only to documents with a key. Unkeyed clients have no replay protection.
+
+A keyed POST checks that the index exists before inserting. Index setup
+failure returns 503 without inserting. Reusing a stored key returns 409
+`submission_key_reused`, even for different valid data. Reload history.
+Edits and Undo retain the key. Replaying a deleted purchase also returns
+409. A new intentional purchase needs a new key.
+
+Each expense mutation makes one insert, update or delete attempt. If that
+write is unacknowledged or otherwise uncertain, the API returns
 503 `expense_reload_required`. Reload the group expenses before taking
 further action. Never replay the request automatically. The shared driver
 configuration is unchanged.
@@ -182,9 +195,38 @@ invalid versions return 400 `invalid_version`. A different creator receives
 update saves the edited fields, allocations, update time and next version.
 Switching to a different custom split requires its new values.
 
-Deletion also requires `expected_version` and the creator. A stale delete
-returns the same 409 as a stale edit. These operations are internal. No
-expense routes are enabled until authentication and membership checks exist.
+### Undo and active expense queries
+
+Undo uses the existing DELETE endpoint with the creator's session and the
+`expected_version` returned when the bill was added. Never fetch a newer
+version to override a stale Undo. Success returns 204. A stale version or
+lost conditional match returns 409. A subsequent DELETE or PATCH of an
+already deleted bill returns 404. Reload after an uncertain write.
+
+One conditional replacement keeps only `_id`, `group_id`, `creator_id`,
+`submission_key` and `deleted: true`. The unique index keeps blocking late
+submissions. No amount, date, participants, allocations or version remain.
+Unkeyed bills have no key to reserve and are removed outright.
+
+**Theo and Linh** must filter before reading any expense fields, counting
+documents or summing amounts. After checking group access, start from
+`api.expense_store.active_expense_query(group_id)` or its MongoDB equivalent.
+
+```python
+{"group_id": ObjectId(group_id), "deleted": {"$ne": True}}
+```
+
+- Theo, use active expenses for balances, simplified debts and departure
+  checks. Keep confirmed repayments unchanged. Never add a reversal payment.
+- Linh, apply this filter to all-time insights as well as month and year.
+  Add date bounds to the same query. Both the total and count must exclude
+  deleted records. A group with only deleted records has zero spending and
+  zero expenses.
+- Existing active bills have no `deleted` field. Matching only `false`
+  would incorrectly exclude them. Keep former members' active bills.
+
+Do not enable Undo in production until every reader applies this filter.
+The expense routes remain disabled pending shared authentication.
 
 Run `sh tests/check_compose.sh` for the expense lifecycle in a disposable
 MongoDB stack, including a simulated timeout after a successful database write.

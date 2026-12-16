@@ -223,3 +223,115 @@ def test_undo_leaves_insights_unchanged(period, keep_bill):
         )
         == expected
     )
+
+
+@pytest.mark.parametrize(
+    "filters, buckets, total",
+    [
+        (
+            {"month": "2026-02"},
+            [
+                {"period": "2026-02-01", "amount_cents": 200},
+                {"period": "2026-02-02", "amount_cents": 600},
+            ],
+            800,
+        ),
+        (
+            {"year": "2026"},
+            [
+                {"period": "2026-02", "amount_cents": 800},
+                {"period": "2026-03", "amount_cents": 500},
+            ],
+            1300,
+        ),
+        (
+            {},
+            [
+                {"period": "2026-02", "amount_cents": 800},
+                {"period": "2026-03", "amount_cents": 500},
+                {"period": "2027-01", "amount_cents": 100},
+            ],
+            1400,
+        ),
+    ],
+)
+def test_insights_chart_buckets_and_totals(filters, buckets, total):
+    """Chart grouping and totals must match the selected period."""
+    database = insight_database()
+    group = ObjectId("111111111111111111111111")
+    database["expenses"].documents = [
+        {
+            "group_id": group,
+            "expense_date": date,
+            "amount_cents": amount,
+            "payer_id": payer,
+        }
+        for date, amount, payer in [
+            ("2026-02-02", 300, "alex"),
+            ("2026-02-01", 200, "bea"),
+            ("2026-02-02", 300, "bea"),
+            ("2026-03-01", 500, "alex"),
+            ("2027-01-01", 100, "bea"),
+        ]
+    ]
+
+    result = detailed_group_insights(database, group, "alex", **filters)
+
+    assert result["total_cents"] == total
+    assert result["spending_over_time"] == buckets
+    for series in ("spending_over_time", "paid_by_member"):
+        assert sum(row["amount_cents"] for row in result[series]) == total
+
+
+def test_largest_expense_is_independent_of_input_order():
+    """Equal amounts use date and identifier as deterministic tie-breakers."""
+    database = insight_database()
+    group = ObjectId("111111111111111111111111")
+    expenses = [
+        {
+            "group_id": group,
+            "id": identifier,
+            "expense_date": date,
+            "amount_cents": amount,
+            "payer_id": "alex",
+        }
+        for identifier, date, amount in [
+            ("a", "2026-02-02", 500),
+            ("small", "2026-02-03", 100),
+            ("b", "2026-02-02", 500),
+            ("z", "2026-02-01", 500),
+        ]
+    ]
+
+    for order in (expenses, list(reversed(expenses))):
+        database["expenses"].documents = order
+        result = detailed_group_insights(database, group, "alex")
+        assert result["largest_expense"] == {
+            "id": "b",
+            "description": "",
+            "amount_cents": 500,
+            "expense_date": "2026-02-02",
+        }
+
+
+def test_personal_share_includes_nonfirst_allocation():
+    """The current user's allocation need not appear first."""
+    database = insight_database()
+    group = ObjectId("111111111111111111111111")
+    database["expenses"].documents = [
+        {
+            "group_id": group,
+            "expense_date": "2026-02-01",
+            "amount_cents": 900,
+            "payer_id": "bea",
+            "allocations": [
+                {"user_id": "bea", "amount_cents": 600},
+                {"user_id": "alex", "amount_cents": 300},
+            ],
+        }
+    ]
+
+    result = detailed_group_insights(database, group, "alex")
+
+    assert result["personal_share_cents"] == 300
+    assert result["amount_paid_cents"] == 0

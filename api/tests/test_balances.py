@@ -28,6 +28,40 @@ def test_empty_history():
     ]
 
 
+def test_repeated_payment_in_storage_and_json():
+    """One repayment can appear with a MongoDB ID or a public JSON ID."""
+    stored = dict(
+        PAYMENT,
+        group_id=ObjectId(GROUP),
+        payer_id=ObjectId(B),
+        recipient_id=ObjectId(A),
+    )
+    stored["_id"] = ObjectId(stored.pop("id"))
+    for payments in ([stored, PAYMENT], [PAYMENT, stored]):
+        assert (
+            calculate_balances(GROUP, MEMBERS, [BILL], payments) == DINNER["balances"]
+        )
+
+
+def test_pending_copy_does_not_hide_confirmation():
+    """Seeing an earlier pending version first or last has no financial effect."""
+    pending = dict(PAYMENT, status="pending", confirmed_at=None)
+    for payments in ([pending, PAYMENT], [PAYMENT, pending]):
+        result = calculate_balances(GROUP, MEMBERS, [BILL], payments)
+        assert result == DINNER["balances"]
+
+
+def test_distinct_payments_with_identical_amounts():
+    """Matching payer, recipient and amount alone do not identify a retry."""
+    first = dict(PAYMENT, amount_cents=100)
+    second = dict(first, id="0" * 23 + "7")
+    rows = calculate_balances(GROUP, MEMBERS, [BILL], [first, second, first])
+    assert [row["balance_cents"] for row in rows] == [466, -133, -333]
+    for row in rows:
+        assert isinstance(row["balance_cents"], int)
+        assert not isinstance(row["balance_cents"], bool)
+
+
 @pytest.mark.parametrize(
     "fields",
     [
@@ -51,12 +85,39 @@ def test_invalid_confirmation_id(fields):
         calculate_balances(GROUP, MEMBERS, [BILL], [PAYMENT, payment])
 
 
+def test_equivalent_repayment_ids():
+    """Hexadecimal case and matching ID fields still identify one transfer."""
+    payment = dict(PAYMENT, id="abc123" * 4)
+    repeated = dict(payment, id=payment["id"].upper())
+    both = dict(repeated, _id=ObjectId(payment["id"]))
+    result = calculate_balances(GROUP, MEMBERS, [BILL], [payment, repeated, both])
+    assert result == DINNER["balances"]
+
+
 def test_pending_payment_without_id():
     """A pending entry never changes balances, even before assignment of an ID."""
     pending = dict(PAYMENT, status="pending", confirmed_at=None)
     del pending["id"]
     before = calculate_balances(GROUP, MEMBERS, [BILL], [])
     assert calculate_balances(GROUP, MEMBERS, [BILL], [pending]) == before
+
+
+@pytest.mark.parametrize(
+    "change", [{"amount_cents": 12}, {"payer_id": C}, {"recipient_id": C}]
+)
+def test_conflicting_confirmation(change):
+    """Never choose one of two incompatible copies based on input order."""
+    other = dict(PAYMENT, **change)
+    for payments in ([PAYMENT, other], [other, PAYMENT]):
+        with pytest.raises(ValueError, match="conflicting_repayment"):
+            calculate_balances(GROUP, MEMBERS, [BILL], payments)
+
+
+def test_group_check_precedes_duplicate_check():
+    """A repeat ID cannot conceal a payment belonging to another group."""
+    foreign = dict(PAYMENT, group_id="0" * 23 + "8")
+    with pytest.raises(ValueError, match="wrong_group"):
+        calculate_balances(GROUP, MEMBERS, [BILL], [PAYMENT, foreign])
 
 
 def test_confirmed_repayment():

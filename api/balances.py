@@ -29,6 +29,31 @@ def _repayment_id(payment):
     return ids.pop()
 
 
+def _confirmed_payments(group_id, repayments):
+    """Count a saved transfer once, whether its ID came from MongoDB or JSON."""
+    seen = {}
+    for payment in repayments:
+        if str(payment["group_id"]) != str(group_id):
+            raise ValueError("wrong_group")
+        if payment["status"] == "pending":
+            continue
+        if payment["status"] != "confirmed":
+            raise ValueError("invalid_repayment_status")
+
+        key = _repayment_id(payment)
+        transfer = (
+            str(payment["payer_id"]),
+            str(payment["recipient_id"]),
+            _cents(payment["amount_cents"]),
+        )
+        if key in seen:
+            if seen[key] != transfer:
+                raise ValueError("conflicting_repayment")
+            continue
+        seen[key] = transfer
+        yield transfer
+
+
 def calculate_balances(group_id, member_ids, expenses, repayments):
     """Return integer cents by user ID. Positive means the group owes that user."""
     balances = defaultdict(int)
@@ -48,17 +73,9 @@ def calculate_balances(group_id, member_ids, expenses, repayments):
         if allocated != amount:
             raise ValueError("invalid_split_total")
 
-    for payment in repayments:
-        if str(payment["group_id"]) != str(group_id):
-            raise ValueError("wrong_group")
-        if payment["status"] == "pending":
-            continue
-        if payment["status"] != "confirmed":
-            raise ValueError("invalid_repayment_status")
-        _repayment_id(payment)
-        amount = _cents(payment["amount_cents"])
-        balances[str(payment["payer_id"])] += amount
-        balances[str(payment["recipient_id"])] -= amount
+    for payer, recipient, amount in _confirmed_payments(group_id, repayments):
+        balances[payer] += amount
+        balances[recipient] -= amount
 
     return [
         {"user_id": uid, "balance_cents": balances[uid]} for uid in sorted(balances)

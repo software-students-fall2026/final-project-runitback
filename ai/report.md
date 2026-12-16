@@ -14,6 +14,18 @@ Outside of the pure Codex setups, **Yash** used Claude Code (Claude Opus 5.5), d
 
 **Linh** split her workflow between Codex CLI and ChatGPT, using Codex for the actual implementation and testing while relying on ChatGPT for guidance, error recovery, and code review.
 
+### Subscription plans
+
+| Team member | Product | Plan evidence | Estimated monthly cost (USD) |
+| --- | --- | --- | ---: |
+| Brian | Codex | [`pro`](transcripts/BrianDai22/codex/) | $100–$500 |
+| Mihir | Codex | [`plus`](transcripts/mihirgan06/codex/) | $20 |
+| Theo | Codex | [`prolite`](transcripts/theoegoldstine/codex/) | $100 assumed |
+| Yash | Claude Code | [Claude Pro](https://claude.com/pricing), inferred from the reported $20 monthly price | $20 |
+| Linh | Codex and ChatGPT | [`plus`](transcripts/katiettran/codex/) | $20 |
+
+The Codex labels come from the `plan_type` field in each member’s session logs. [Plus](https://help.openai.com/en/articles/6950777-what-is-chatgpt-plus) includes Codex, so Linh’s account counts once. The estimate uses the lowest [Pro price](https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers) for `prolite` and the published range for `pro` because the labels do not specify a billing amount.
+
 ## Agents
 
 **Mihir Ganesan**
@@ -100,6 +112,23 @@ I also asked why Linh’s reflection wasn’t going into Mihir’s branch. By th
 [Shared header fix](https://github.com/software-students-fall2026/final-project-runitback/commit/32e570e) · [Brian’s review of #28](https://github.com/software-students-fall2026/final-project-runitback/pull/28#pullrequestreview-6374602790) · [Report integration in #41](https://github.com/software-students-fall2026/final-project-runitback/pull/41)
 
 ## Evaluation
+
+### Recorded time and estimated cost
+
+| Team member | Recorded activity |
+| --- | ---: |
+| Brian | 7 h 49 min |
+| Mihir | 1 h 22 min |
+| Theo | 3 h 48 min |
+| Yash | 4 h 41 min |
+| Linh | 2 h 06 min |
+| **Total** | **19 h 46 min** |
+
+For each person, we sorted unique event timestamps across their [session logs at the report cutoff](https://github.com/software-students-fall2026/final-project-runitback/tree/9fb79be/ai/transcripts) and added gaps of ten minutes or less. This counts simultaneous agents once per person. It includes time agents spent running and misses work away from the tools, so it estimates recorded activity only.
+
+The [subscription estimates](#subscription-plans) total **$260–$660 per month**. All recorded activity fell on December 16 UTC. Allocating one day of a 31-day month to the project gives **about $8.39–$21.29** across the team. This allocation excludes taxes and any extra usage charges. The logs do not establish how much anyone paid specifically for RunItBack.
+
+### Implementation quality
 
 The agent helped with the refactor, but getting the calculation right was only part of the work. The dashboard also needed to handle invalid responses and display money without floating-point rounding. Brian personally verified 61 focused tests, 15 shared-query checks, and eight membership scenarios. The membership scenarios used simulated database operations. Brian also reported that Codex ran the full suite and all 958 tests passed. The PR discussion doesn’t record time spent or AI costs. [Verification on PR #35](https://github.com/software-students-fall2026/final-project-runitback/pull/35#pullrequestreview-6376546700)
 

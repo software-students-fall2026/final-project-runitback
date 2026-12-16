@@ -16,11 +16,46 @@ Outside of the pure Codex setups, **Yash** used Claude Code (Claude Opus 5.5), d
 
 ## Agents
 
+**Mihir Ganesan**
+
+I assigned different tasks to different agents, including writing code, creating pull requests, and reviewing code. Splitting up the work this way allowed the agents to work concurrently.
+
+| Supervisor and agent | Responsibility | Model | Tools and permissions | Definition or evidence |
+|---|---|---|---|---|
+| Mihir · Coordinator | Review proposals, apply changes, and prepare PRs | GPT-6 | Managed workspace, Git, and GitHub CLI | [Role definitions](https://github.com/software-students-fall2026/final-project-runitback/blob/7978b43f0de1d3f04865bad33e9f2e2bbfa10fa1/ai/mihirgan06/agents.md) |
+| Mihir · Authentication engineer | Propose Flask routes, forms, and account interfaces | GPT-6.3-Astra | Restricted Codex CLI, supplied contract only | [Role definitions](https://github.com/software-students-fall2026/final-project-runitback/blob/7978b43f0de1d3f04865bad33e9f2e2bbfa10fa1/ai/mihirgan06/agents.md) |
+| Mihir · Test engineer | Design independent pytest cases for account behavior | GPT-6.3-Astra | Restricted Codex CLI, no shell or file edits | [Role definitions](https://github.com/software-students-fall2026/final-project-runitback/blob/7978b43f0de1d3f04865bad33e9f2e2bbfa10fa1/ai/mihirgan06/agents.md) |
+| Mihir · Deployment engineer | Prepare the web Dockerfile and CI workflow | GPT-6.3-Astra | Restricted Codex CLI, no deployment credentials | [Role definitions](https://github.com/software-students-fall2026/final-project-runitback/blob/7978b43f0de1d3f04865bad33e9f2e2bbfa10fa1/ai/mihirgan06/agents.md) |
+| Mihir · Initial and follow-up reviewers | Check sessions, invitations, tests, and release behavior | GPT-6.3-Astra | Read-only code snapshots, no tool calls | [Role definitions](https://github.com/software-students-fall2026/final-project-runitback/blob/7978b43f0de1d3f04865bad33e9f2e2bbfa10fa1/ai/mihirgan06/agents.md) |
+| Brian · Implementation | Build the shared Flask and MongoDB foundation and expense features | GPT-6.3-Astra | Codex and Git. Recorded sessions included workspace-write and full access. | [Sessions](https://github.com/software-students-fall2026/final-project-runitback/tree/7978b43f0de1d3f04865bad33e9f2e2bbfa10fa1/ai/transcripts/BrianDai22) |
+| Brian · Review | Reproduce failures and review teammates’ changes separately | GPT-6.3-Astra | Codex, local tests, and GitHub reviews | [Review of #28](https://github.com/software-students-fall2026/final-project-runitback/pull/28#pullrequestreview-6374602790) |
+| Theo · Implementation, testing, and review | Build balances, repayments, and the API pipeline | GPT-6.3-Astra | Codex, terminal, and subagent tools in workspace-write sessions | [Sessions](https://github.com/software-students-fall2026/final-project-runitback/tree/7978b43f0de1d3f04865bad33e9f2e2bbfa10fa1/ai/transcripts/theoegoldstine) |
+| Yash · Implementation and integration | Build groups and invitations and integrate the application | Claude Opus 5.5 | Claude Code, Bash, file reads, and Git worktrees | [Sessions](https://github.com/software-students-fall2026/final-project-runitback/tree/7978b43f0de1d3f04865bad33e9f2e2bbfa10fa1/ai/transcripts/yash-pandya9798) |
+| Linh · Implementation and testing | Build and test Insights calculations, endpoints, and dashboard | GPT-5.6-Terra | Codex CLI with workspace-write access | [Sessions](https://github.com/software-students-fall2026/final-project-runitback/tree/7978b43f0de1d3f04865bad33e9f2e2bbfa10fa1/ai/transcripts/katiettran) |
+| Linh · Guidance and review | Troubleshoot and review implementation choices | ChatGPT, model unspecified | Chat guidance | [Insights PR](https://github.com/software-students-fall2026/final-project-runitback/pull/11) |
+
+The links point to recorded sessions or reviews where no separate agent definition was available.
+
 ## Workflow
 
 PR #35 started with feedback from four earlier Insights PRs. Linh used ChatGPT to help refactor how Insights reads active expenses and update the test fixtures. She reviewed the changes locally before pushing. The PR also added regression tests and fixed how the dashboard handles invalid responses and displays dollar amounts. Brian reviewed the changes independently, ran focused tests himself, and approved the PR before it was merged. [Insights PR #35](https://github.com/software-students-fall2026/final-project-runitback/pull/35)
 
 ## Skills, hooks, and integrations
+
+**Mihir Ganesan**
+
+I had to learn how to install and configure the transcript hooks, which was initially frustrating because I was unfamiliar with the setup process. However, I found the idea of automatically documenting AI interactions valuable for maintaining transparency and accountability.
+
+Git safeguards and automated tests were also useful for preventing unintended changes and catching errors early. Although the initial setup required additional effort, I think these practices are worthwhile because they improve code reliability and make AI-assisted development more structured and manageable.
+
+| Tool or hook | Purpose |
+|---|---|
+| [Codex](https://github.com/software-students-fall2026/final-project-runitback/blob/7978b43f0de1d3f04865bad33e9f2e2bbfa10fa1/.codex/hooks.json) · [Claude Code](https://github.com/software-students-fall2026/final-project-runitback/blob/7978b43f0de1d3f04865bad33e9f2e2bbfa10fa1/.claude/settings.json) · [Transcript recorder](https://github.com/software-students-fall2026/final-project-runitback/blob/7978b43f0de1d3f04865bad33e9f2e2bbfa10fa1/.automations/save-transcript.py) | Save conversations and metadata when the agent stops or the session ends. |
+| [Commit message](https://github.com/software-students-fall2026/final-project-runitback/blob/7978b43f0de1d3f04865bad33e9f2e2bbfa10fa1/.githooks/commit-msg) · [Pre-rebase](https://github.com/software-students-fall2026/final-project-runitback/blob/7978b43f0de1d3f04865bad33e9f2e2bbfa10fa1/.githooks/pre-rebase) | Require single-line commit messages and block rebasing. |
+| [Pre-push](https://github.com/software-students-fall2026/final-project-runitback/blob/7978b43f0de1d3f04865bad33e9f2e2bbfa10fa1/.githooks/pre-push) · [Privacy review](https://github.com/software-students-fall2026/final-project-runitback/blob/7978b43f0de1d3f04865bad33e9f2e2bbfa10fa1/.githooks/privacy-review.py) | Reject direct pushes to main and master, check outgoing transcript versions, and require confirmation of the reviewed commit. |
+| [GitHub event logger](https://github.com/software-students-fall2026/final-project-runitback/blob/7978b43f0de1d3f04865bad33e9f2e2bbfa10fa1/.github/workflows/event-logger.yml) | Record project activity for the instructor. |
+| [Web CI](https://github.com/software-students-fall2026/final-project-runitback/blob/7978b43f0de1d3f04865bad33e9f2e2bbfa10fa1/.github/workflows/web-ci-cd.yml) · [API CI](https://github.com/software-students-fall2026/final-project-runitback/blob/7978b43f0de1d3f04865bad33e9f2e2bbfa10fa1/.github/workflows/api.yml) | Run Black, Pylint, pytest, coverage checks, and container tests for each subsystem. |
+| [Docker Compose](https://github.com/software-students-fall2026/final-project-runitback/blob/7978b43f0de1d3f04865bad33e9f2e2bbfa10fa1/docker-compose.yml) | Run the web app, API, and MongoDB together for integration tests. |
 
 ## Guardrails
 

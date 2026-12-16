@@ -85,12 +85,14 @@ def test_timeout_response():
 
 
 def test_group_history():
-    """Use the group alone as the filter and a stable order on the same day."""
+    """Exclude deleted bills and keep a stable order on the same day."""
     collection = Mock()
     cursor = collection.find.return_value
     cursor.sort.return_value = [saved_dinner()]
     rows = list(store.list_expenses(collection, GROUP))
-    collection.find.assert_called_once_with({"group_id": ObjectId(GROUP)})
+    collection.find.assert_called_once_with(
+        {"group_id": ObjectId(GROUP), "deleted": {"$ne": True}}
+    )
     cursor.sort.assert_called_once_with([("expense_date", -1), ("_id", -1)])
     assert serialize_expense(rows[0])["allocations"] == DINNER["expense"]["allocations"]
 
@@ -246,3 +248,38 @@ def test_delete_timeout():
     with pytest.raises(store.ExpenseWriteError, match="expense_reload_required"):
         store.delete_expense(collection, saved_dinner(), A, 1)
     collection.delete_one.assert_called_once()
+
+
+def test_keyed_undo():
+    """Only the indexed fields and deletion flag survive. MongoDB keeps _id."""
+    collection = Mock()
+    current = dict(saved_dinner(), submission_key="a" * 32)
+    collection.replace_one.return_value.matched_count = 1
+    store.delete_expense(collection, current, A, 1)
+    collection.replace_one.assert_called_once_with(
+        {k: current[k] for k in ("_id", "group_id", "creator_id", "version")},
+        {
+            "group_id": ObjectId(GROUP),
+            "creator_id": ObjectId(A),
+            "submission_key": "a" * 32,
+            "deleted": True,
+        },
+    )
+    collection.delete_one.assert_not_called()
+
+
+def test_keyed_undo_conflict_and_timeout():
+    """Neither a stale Undo nor a lost reply may trigger another write."""
+    collection = Mock()
+    current = dict(saved_dinner(), submission_key="a" * 32)
+    with pytest.raises(store.ExpenseWriteError, match="expense_conflict"):
+        store.delete_expense(collection, current, A, 2)
+    collection.replace_one.assert_not_called()
+    collection.replace_one.return_value.matched_count = 0
+    with pytest.raises(store.ExpenseWriteError, match="expense_conflict"):
+        store.delete_expense(collection, current, A, 1)
+    collection.replace_one.side_effect = NetworkTimeout("internal")
+    with pytest.raises(store.ExpenseWriteError, match="expense_reload_required"):
+        store.delete_expense(collection, current, A, 1)
+    assert collection.replace_one.call_count == 2
+    collection.delete_one.assert_not_called()

@@ -83,7 +83,7 @@ def create_expense_blueprint(require_session):
         actor = require_session()
         database = current_app.extensions["mongo"]
         current = database.expenses.find_one({"_id": _resource_id(expense_id)})
-        if current is None:
+        if current is None or current.get("deleted") is True:
             _reject("expense_not_found", 404)
         members = _members(database, current["group_id"], actor)
         if actor != current["creator_id"]:

@@ -95,7 +95,9 @@ def test_create_and_list(context):
     history = client.get(LIST)
     assert history.status_code == 200
     assert history.json[0]["allocations"] == DINNER["expense"]["allocations"]
-    db.expenses.find.assert_called_once_with({"group_id": GROUP})
+    db.expenses.find.assert_called_once_with(
+        {"group_id": GROUP, "deleted": {"$ne": True}}
+    )
 
 
 @pytest.mark.parametrize(
@@ -263,3 +265,22 @@ def test_missing_index_protection(context):
     response = client.post(LIST, json=DATA, headers={"Idempotency-Key": "b" * 32})
     assert response.status_code == 503
     db.expenses.insert_one.assert_not_called()
+
+
+def test_deleted_bill_is_absent(context):
+    """A repeated Undo or edit must never dereference removed expense fields."""
+    client, db, _ = context
+    db.expenses.find_one.return_value = {
+        "_id": BILL,
+        "group_id": GROUP,
+        "creator_id": A,
+        "submission_key": "a" * 32,
+        "deleted": True,
+    }
+    for response in (client.delete(ITEM, json=DELETE), client.patch(ITEM, json=EDIT)):
+        assert response.status_code == 404 and response.json == {
+            "error": "expense_not_found"
+        }
+    db.expenses.replace_one.assert_not_called()
+    db.expenses.delete_one.assert_not_called()
+    db.expenses.update_one.assert_not_called()

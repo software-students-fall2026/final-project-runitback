@@ -9,7 +9,46 @@ from pymongo.errors import NetworkTimeout
 
 from api import expense_store as store
 from api.app import create_app
+from api.balances import calculate_balances
 from api.expense_routes import create_expense_blueprint
+
+
+def check_undo(app, original, data):
+    """Undo the edited bill, keeping the second identical purchase active."""
+    client = app.test_client()
+    bills = app.extensions["mongo"].expenses
+    group = original["group_id"]
+    path = f"/api/expenses/{original['_id']}"
+    history = f"/api/groups/{group}/expenses"
+    assert client.delete(path, json={"expected_version": 1}).status_code == 409
+    assert len(client.get(history).json) == 2
+    for status in (204, 404):
+        assert client.delete(path, json={"expected_version": 2}).status_code == status
+    marker = bills.find_one({"_id": original["_id"]})
+    assert marker == {
+        "_id": original["_id"],
+        "group_id": group,
+        "creator_id": original["creator_id"],
+        "submission_key": original["submission_key"],
+        "deleted": True,
+    }
+    delayed = client.post(
+        history, json=data, headers={"Idempotency-Key": marker["submission_key"]}
+    )
+    assert (
+        delayed.status_code == 409 and delayed.json["error"] == "submission_key_reused"
+    )
+    assert bills.find_one({"_id": original["_id"]}) == marker
+    (active,) = client.get(history).json
+    assert active["id"] != str(original["_id"]) and active["amount_cents"] == 1000
+    query = store.active_expense_query(group)
+    assert bills.count_documents(query) == 1
+    assert sum(row["amount_cents"] for row in bills.find(query)) == 1000
+    balances = calculate_balances(group, data["participant_ids"], bills.find(query), [])
+    assert [row["balance_cents"] for row in balances] == [666, -333, -333]
+    print(
+        "Stale and repeated Undo, delayed replay, history, balances and active totals passed"
+    )
 
 
 def check_submissions(data):
@@ -51,6 +90,7 @@ def check_submissions(data):
     store.edit_expense(db.expenses, original, actor, 1, {"amount_cents": 1100})
     assert submit(data).status_code == 409
     assert db.expenses.find_one({"_id": original["_id"]})["amount_cents"] == 1100
+    check_undo(app, original, data)
     store.create_expense(db.expenses, group, members[1], data, key)
     store.create_expense(db.expenses, ObjectId(), actor, data, key)
     print(

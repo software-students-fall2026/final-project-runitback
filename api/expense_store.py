@@ -78,9 +78,14 @@ def create_expense(collection, group_id, creator_id, data, key=None):
     return doc
 
 
+def active_expense_query(group_id):
+    """Use for history, balances and insights, including bills predating Undo."""
+    return {"group_id": ObjectId(group_id), "deleted": {"$ne": True}}
+
+
 def list_expenses(collection, group_id):
     """Read the entire group history, including people who have since left."""
-    return collection.find({"group_id": ObjectId(group_id)}).sort(
+    return collection.find(active_expense_query(group_id)).sort(
         [("expense_date", -1), ("_id", -1)]
     )
 
@@ -146,6 +151,13 @@ def edit_expense(collection, current, actor_id, expected_version, changes):
 def delete_expense(collection, current, actor_id, expected_version):
     """An older page cannot delete a bill that has since changed."""
     query = _write_filter(current, actor_id, expected_version)
-    result = _write_once(collection.delete_one, query)
-    if result.deleted_count == 0:
+    if "submission_key" in current:
+        # Replacing in one write keeps the unique key reserved throughout Undo.
+        marker = {field: current[field] for field in SUBMISSION_INDEX}
+        marker["deleted"] = True
+        removed = _write_once(collection.replace_one, query, marker).matched_count
+    else:
+        # Unkeyed bills have no submission to protect against replay.
+        removed = _write_once(collection.delete_one, query).deleted_count
+    if not removed:
         raise ExpenseWriteError("expense_conflict", 409)

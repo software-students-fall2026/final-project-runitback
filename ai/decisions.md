@@ -372,4 +372,20 @@ At higher traffic, provision the index once before serving keyed writes.
 Brian chose version-checked deletion for Undo. A hard delete also removes
 the key. A delayed POST could then recreate the expense. Retaining a
 minimal record with the key would require changes to every expense reader.
-That decision remains open. Keep Undo and production routes disabled.
+Brian subsequently approved the minimal record after we reproduced the
+delayed request in disposable MongoDB.
+
+## December 16, 2026 — Brian's version-checked Undo
+
+Replace a keyed expense atomically while matching its ID, group, creator
+and displayed version. MongoDB keeps the ID. Retain only the unique index
+fields and the deletion flag. A separate key collection would require
+coordinating two documents. Keeping the entire bill would retain financial
+details we no longer need. Unkeyed expenses can still be removed outright.
+
+History, balances and insights must exclude deleted records before using
+financial fields. A repeated Undo sees a missing expense and never adjusts
+balances again. A delayed create still conflicts with the reserved key.
+Linh's separate insights PR needs the active filter even for all time.
+Keep production routes disabled until shared authentication and the
+reader changes are integrated.

@@ -89,9 +89,9 @@ def active_expense_query(group_id):
     return {"group_id": ObjectId(group_id), "deleted": {"$ne": True}}
 
 
-def list_expenses(collection, group_id):
+def list_expenses(collection, group_id, *, session=None):
     """Read the entire group history, including people who have since left."""
-    return collection.find(active_expense_query(group_id)).sort(
+    return collection.find(active_expense_query(group_id), session=session).sort(
         [("expense_date", -1), ("_id", -1)]
     )
 

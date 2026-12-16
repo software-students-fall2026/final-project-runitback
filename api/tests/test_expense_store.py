@@ -89,9 +89,9 @@ def test_group_history():
     collection = Mock()
     cursor = collection.find.return_value
     cursor.sort.return_value = [saved_dinner()]
-    rows = list(store.list_expenses(collection, GROUP))
+    rows = list(store.list_expenses(collection, GROUP, session="snapshot"))
     collection.find.assert_called_once_with(
-        {"group_id": ObjectId(GROUP), "deleted": {"$ne": True}}
+        {"group_id": ObjectId(GROUP), "deleted": {"$ne": True}}, session="snapshot"
     )
     cursor.sort.assert_called_once_with([("expense_date", -1), ("_id", -1)])
     assert serialize_expense(rows[0])["allocations"] == DINNER["expense"]["allocations"]

@@ -35,6 +35,7 @@ def expense_context():
     app = create_app(register_expenses=False)
     app.extensions["mongo"].client.close()
     db = Mock()
+    db.client.start_session.return_value = nullcontext("snapshot")
     app.extensions["mongo"] = db
     db.groups.find_one.return_value = {
         "_id": GROUP,
@@ -92,14 +93,14 @@ def test_create_and_list(context):
     assert response.json["creator_id"] == str(B)
     assert response.json["payer_id"] == str(A)
     assert response.json["allocations"] == DINNER["expense"]["allocations"]
-    db.groups.find_one.assert_called_with({"_id": GROUP})
+    db.groups.find_one.assert_called_with({"_id": GROUP}, session=None)
     assert db.expenses.insert_one.call_args.args[0]["creator_id"] == B
     db.groups.find_one.return_value["member_ids"].remove(C)
     history = client.get(LIST)
     assert history.status_code == 200
     assert history.json[0]["allocations"] == DINNER["expense"]["allocations"]
     db.expenses.find.assert_called_once_with(
-        {"group_id": GROUP, "deleted": {"$ne": True}}
+        {"group_id": GROUP, "deleted": {"$ne": True}}, session="snapshot"
     )
 
 

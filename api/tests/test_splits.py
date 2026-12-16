@@ -1,6 +1,9 @@
 """Check expense validation and cent allocation by user ID."""
 
+import json
+from copy import deepcopy
 from itertools import permutations
+from pathlib import Path
 
 import pytest
 
@@ -131,3 +134,43 @@ def test_invalid_weight(value):
     """Every selected participant needs a positive integer weight."""
     with pytest.raises(ValueError, match="invalid_split_value"):
         calculate_split(100, [A, B], "shares", {A: 1, B: value})
+
+
+def test_dinner_edits():
+    """Recompute from current inputs without overwriting the saved dinner."""
+    path = Path(__file__).resolve().parents[2] / "tests" / "dinner.json"
+    dinner = json.loads(path.read_text(encoding="utf-8"))
+    request = dinner["expense_request"]
+    original = deepcopy(request)
+    ids = request["participant_ids"]
+    rows = calculate_split(request["amount_cents"], ids, request["split_type"])
+    assert rows == dinner["expense"]["allocations"]
+    edited = calculate_split(1100, ids)
+    assert edited == [
+        {"user_id": A, "amount_cents": 367},
+        {"user_id": B, "amount_cents": 367},
+        {"user_id": C, "amount_cents": 366},
+    ]
+    assert sum(row["amount_cents"] for row in edited) == 1100
+    check_split(1100, [C, B], {B: 550, C: 550})
+    assert rows == dinner["expense"]["allocations"]
+    assert request == original
+
+
+@pytest.mark.parametrize(
+    "mode,values",
+    [
+        ("exact", {B: 700, A: 300}),
+        ("percentage", {B: 7000, A: 3000}),
+        ("shares", {B: 7, A: 3}),
+    ],
+)
+def test_split_inputs_unchanged(mode, values):
+    """Changing a result cannot affect the next calculation."""
+    ids = [B, A]
+    original = values.copy()
+    rows = calculate_split(1000, ids, mode, values)
+    rows[0]["amount_cents"] = 0
+    assert calculate_split(1000, ids, mode, values)[0]["amount_cents"] == 300
+    assert ids == [B, A]
+    assert values == original

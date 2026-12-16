@@ -246,3 +246,7 @@ fractions receive the extra cents and only ties depend on user ID.
 Brian chose positive integer weights for shares. Using their sum directly
 avoids rounding them to percentages before allocating cents. Exclude a person
 by leaving their ID out of the selection.
+
+Brian requested an edit check using the shared dinner. Recalculating from
+the current inputs avoids carrying a prior rounding decision into the next
+allocation. Tests keep the original request and allocations for comparison.

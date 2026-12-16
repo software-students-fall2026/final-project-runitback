@@ -124,3 +124,9 @@ by ascending ID. For 7 cents at 20%, 30% and 50%, the result is 1, 2 and 4.
 With `split_type: "shares"`, use positive integer weights. Divide each
 weight by the sum of all weights and apply the same largest-remainder rule.
 Weights of 2, 1 and 1 split 1,000 cents into 500, 250 and 250.
+
+On edits, recompute from the updated inputs and replace the old allocations
+together with the inputs. Never adjust individual saved rows by the difference.
+Run `python -m pytest api/tests/test_splits.py` from the repository root to
+check the calculation against the dinner example. The expense routes remain
+planned.

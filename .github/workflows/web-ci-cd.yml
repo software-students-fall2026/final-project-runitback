@@ -1,0 +1,226 @@
+name: Web CI/CD
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Formatting, linting and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            web/requirements.txt
+            web/requirements-dev.txt
+
+      - name: Install dependencies
+        run: python -m pip install -r web/requirements-dev.txt
+
+      - name: Check formatting
+        run: python -m black --check web
+
+      - name: Run Pylint
+        run: python -m pylint --recursive=y web
+
+      - name: Run tests and collect application coverage
+        env:
+          SECRET_KEY: ci-only-disposable-test-key
+        run: |
+          python -m coverage run --source=web --omit='*/tests/*,*/test_*.py,*/*_test.py,*/conftest.py' -m pytest web
+          python -m coverage report --precision=2 --fail-under=80
+          python -m coverage report --precision=2 --include='web/auth.py,*/web/auth.py' --fail-under=90
+
+  build:
+    name: Build and smoke-test container
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build image
+        run: docker build --pull --tag "runitback-web:${GITHUB_SHA}" web
+
+      - name: Verify container health and authentication pages
+        shell: bash
+        run: |
+          set -euo pipefail
+          export SECRET_KEY="$(openssl rand -hex 32)"
+          docker run --detach --name web-smoke --env SECRET_KEY --publish 127.0.0.1:8080:8080 "runitback-web:${GITHUB_SHA}"
+          trap 'docker rm --force web-smoke >/dev/null 2>&1 || true' EXIT
+          for attempt in {1..30}; do
+            if [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 3 http://127.0.0.1:8080/health || true)" == 200 ]]; then
+              break
+            fi
+            if [[ "$attempt" == 30 ]]; then
+              echo 'Container health check failed.' >&2
+              exit 1
+            fi
+            sleep 2
+          done
+          if [[ "${{ vars.WEB_DEPLOY_ENABLED == 'true' }}" == true ]]; then
+            curl --fail --silent http://127.0.0.1:8080/ready
+          fi
+          for path in login signup; do
+            status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 5 "http://127.0.0.1:8080/${path}")"
+            [[ "$status" == 200 ]]
+          done
+
+      - name: Save tested image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker save "runitback-web:${GITHUB_SHA}" | gzip > "${RUNNER_TEMP}/web-image.tar.gz"
+
+      - name: Upload tested image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-image-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/web-image.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+
+  deploy:
+    name: Publish and deploy production
+    needs: build
+    if: vars.WEB_DEPLOY_ENABLED == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    concurrency:
+      group: web-production
+      cancel-in-progress: false
+    env:
+      # Repository or production environment variables.
+      # DOCKERHUB_REPOSITORY must be namespace/repository without a tag.
+      DOCKERHUB_REPOSITORY: ${{ vars.DOCKERHUB_REPOSITORY }}
+      DO_APP_ID: ${{ vars.DO_APP_ID }}
+      DO_SERVICE_NAME: ${{ vars.DO_SERVICE_NAME }}
+    steps:
+      - name: Validate deployment configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$DOCKERHUB_REPOSITORY" =~ ^[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*$ ]]
+          [[ "$DO_APP_ID" =~ ^[0-9a-fA-F-]{36}$ ]]
+          [[ "$DO_SERVICE_NAME" =~ ^[a-zA-Z0-9-]+$ ]]
+
+      - name: Download tested image
+        uses: actions/download-artifact@v4
+        with:
+          name: web-image-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}
+
+      - name: Load tested image
+        run: |
+          docker load --input "${RUNNER_TEMP}/web-image.tar.gz"
+          docker tag "runitback-web:${GITHUB_SHA}" "${DOCKERHUB_REPOSITORY}:${GITHUB_SHA}"
+
+      - name: Authenticate to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Push commit tag
+        run: docker push "${DOCKERHUB_REPOSITORY}:${GITHUB_SHA}"
+
+      - name: Install doctl
+        uses: digitalocean/action-doctl@v2
+        with:
+          token: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
+
+      - name: Update existing App Platform image and verify deployment
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          workdir="$(mktemp -d)"
+          trap 'rm -rf "$workdir"' EXIT
+
+          # Keep app specs and encrypted environment values out of logs.
+          get_app() {
+            doctl apps get "$DO_APP_ID" --output json > "$workdir/app.json" 2> "$workdir/doctl-error.log" || {
+              echo 'Unable to retrieve DigitalOcean app.' >&2
+              return 1
+            }
+          }
+
+          latest="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          [[ "$latest" == "$GITHUB_SHA" ]] || { echo 'Superseded by another revision.'; exit 1; }
+          get_app
+          jq -e '.[0].spec | type == "object"' "$workdir/app.json" >/dev/null
+          jq '.[0].spec' "$workdir/app.json" > "$workdir/original.json"
+
+          # Refuse to change the registry, repository, or any other component.
+          jq -e --arg service "$DO_SERVICE_NAME" --arg repository "$DOCKERHUB_REPOSITORY" '
+            [.services[] | select(.name == $service)] as $matches |
+            ($matches | length) == 1 and
+            $matches[0].image.registry_type == "DOCKER_HUB" and
+            ([$matches[0].image.registry, $matches[0].image.repository] | map(select(. != null and . != "")) | join("/")) == $repository and
+            ($matches[0].image.digest // "") == ""
+          ' "$workdir/original.json" >/dev/null || {
+            echo 'The configured service must use the expected Docker Hub repository and a tag.' >&2
+            exit 1
+          }
+
+          jq --arg service "$DO_SERVICE_NAME" --arg tag "$GITHUB_SHA" '
+            (.services[] | select(.name == $service) | .image.tag) = $tag
+          ' "$workdir/original.json" > "$workdir/spec.json"
+
+          is_active() {
+            jq -e --arg service "$DO_SERVICE_NAME" --arg tag "$GITHUB_SHA" '
+              .[0].active_deployment as $deployment |
+              $deployment.phase == "ACTIVE" and
+              any($deployment.spec.services[]?; .name == $service and .image.tag == $tag)
+            ' "$workdir/app.json" >/dev/null
+          }
+
+          if ! is_active; then
+            doctl apps update "$DO_APP_ID" --spec "$workdir/spec.json" --output json > "$workdir/update.json" 2> "$workdir/doctl-error.log" || {
+              echo 'DigitalOcean app update failed.' >&2
+              exit 1
+            }
+          fi
+
+          for attempt in {1..90}; do
+            get_app
+            if is_active; then
+              echo 'The requested commit is active.'
+              break
+            fi
+            if [[ "$attempt" == 90 ]]; then
+              echo 'The requested deployment did not become active in time.' >&2
+              exit 1
+            fi
+            sleep 10
+          done
+
+          origin="$(jq -er '.[0].default_ingress | select(test("^https://[A-Za-z0-9.-]+/?$"))' "$workdir/app.json")"
+          for attempt in {1..12}; do
+            status="$(curl --proto '=https' --silent --output /dev/null --write-out '%{http_code}' --connect-timeout 5 --max-time 10 "${origin%/}/ready" || true)"
+            if [[ "$status" == 200 ]]; then
+              echo 'Production HTTPS health check passed.'
+              exit 0
+            fi
+            sleep 5
+          done
+          echo 'Production HTTPS health check failed.' >&2
+          exit 1

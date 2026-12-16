@@ -9,8 +9,9 @@ from unittest.mock import Mock, patch
 from uuid import uuid4
 
 import pytest
+from bson import ObjectId
 
-from api.repayments import GroupSnapshot, Repayments, has_pending
+from api.repayments import GroupSnapshot, Repayments, departure_status, has_pending
 from api.splits import is_user_id
 
 BRIAN, MIHIR, THEO, DINNER, OTHER, PAYMENT = [f"{i:024x}" for i in range(1, 7)]
@@ -327,6 +328,46 @@ def bill(payer, debtor, amount):
         "amount_cents": amount,
         "allocations": [{"user_id": debtor, "amount_cents": amount}],
     }
+
+
+def test_departure_net_and_settlement(store):
+    """Credit and debt both prevent departure even without a pending transfer."""
+    group = store.read(DINNER)
+    for uid, cents in [(BRIAN, 3000), (THEO, -3000), (MIHIR, 0)]:
+        status = departure_status(group, uid)
+        assert status == (cents, False)
+        assert status.can_leave is (cents == 0)
+
+    receipt, status_code = Repayments(store, DINNER, BRIAN).create(
+        transfer(3000), str(uuid4())
+    )
+    assert status_code == 201 and receipt["status"] == "confirmed"
+    settled = store.read(DINNER)
+    assert departure_status(settled, ObjectId(THEO)).can_leave
+    assert departure_status(settled, BRIAN).can_leave
+
+
+def test_departure_pending_at_zero(store):
+    """An offsetting bill clears the net but leaves the pending send unresolved."""
+    pending, status = Repayments(store, DINNER, THEO).create(transfer(), str(uuid4()))
+    assert status == 201
+    group = store.read(DINNER)
+    group.expenses.append(bill(THEO, BRIAN, 3000))
+    for uid in (THEO, BRIAN):
+        result = departure_status(group, uid)
+        assert result == (0, True)
+        assert not result.can_leave
+    assert departure_status(group, MIHIR).can_leave
+    group.repayments[pending["id"]]["amount_cents"] = -1
+    with pytest.raises(ValueError, match="invalid_snapshot"):
+        departure_status(group, THEO)
+
+
+@pytest.mark.parametrize("uid", [OTHER, None])
+def test_departure_requires_current_member(uid):
+    """An absent or malformed user must never default to a zero balance."""
+    with pytest.raises(ValueError):
+        departure_status(dinner(), uid)
 
 
 @pytest.mark.parametrize(

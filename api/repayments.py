@@ -1,15 +1,16 @@
-"""Isolated repayment rules using authenticated IDs and group snapshots.
+"""Repayment rules using authenticated IDs and group snapshots.
 
 The caller resolves the group from the path or saved repayment. A store reads
 one consistent snapshot per group. save_if_current(snapshot, payment, request)
 must check the version and atomically save the payment and optional request
 mapping, advancing the version. Membership and expense changes must advance it
 too. Only False guarantees a stale version with no write. An unknown outcome
-or OSError requires reloading history. No database adapter is registered.
+or OSError requires reloading history.
 """
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from typing import NamedTuple
 from uuid import UUID
 
 from bson import ObjectId
@@ -23,7 +24,7 @@ PAYMENT_FIELDS = TRANSFER | {"id", "group_id", "status", "created_at", "confirme
 
 @dataclass(frozen=True)
 class GroupSnapshot:
-    """Server data in public ID format. Request keys belong to this group."""
+    """Server data in public ID format. Adapters should load only active bills."""
 
     group_id: str
     version: int
@@ -36,7 +37,10 @@ class GroupSnapshot:
         """Check reservations too, since the calculator skips pending payments."""
         _check_snapshot(self)
         return calculate_balances(
-            self.group_id, self.member_ids, self.expenses, self.repayments.values()
+            self.group_id,
+            self.member_ids,
+            _active_expenses(self),
+            self.repayments.values(),
         )
 
     def available_cents(self, payer, recipient, confirming=None):
@@ -67,8 +71,40 @@ def has_pending(group_id, user_id, repayments):
     )
 
 
+class DepartureStatus(NamedTuple):
+    """Financial checks only. The group owner still controls removal."""
+
+    net_cents: int
+    pending: bool
+
+    @property
+    def can_leave(self):
+        """Either a nonzero balance or an unresolved transfer blocks departure."""
+        return self.net_cents == 0 and not self.pending
+
+
+def departure_status(snapshot, user_id):
+    """Use one snapshot. A later removal must still check its version."""
+    if isinstance(user_id, ObjectId):
+        user_id = str(user_id)
+    if not isinstance(snapshot, GroupSnapshot) or not is_user_id(user_id):
+        raise ValueError("invalid_departure")
+    try:
+        net = {row["user_id"]: row["balance_cents"] for row in snapshot.balances()}
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("invalid_snapshot") from exc
+    if user_id not in snapshot.member_ids:
+        raise ValueError("not_member")
+    pending = has_pending(snapshot.group_id, user_id, snapshot.repayments.values())
+    return DepartureStatus(net[user_id], pending)
+
+
 def _now():
-    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    return (
+        datetime.now(timezone.utc)
+        .isoformat(timespec="milliseconds")
+        .replace("+00:00", "Z")
+    )
 
 
 def _error(code, status):
@@ -145,9 +181,17 @@ def _check_snapshot(group):
             raise ValueError("invalid_request")
         if actor == row["recipient_id"] and row["status"] == "pending":
             raise ValueError("invalid_receipt")
+
+
+def _active_expenses(group):
+    """Skip deletion markers before reading allocations, even on mixed snapshots."""
     if not isinstance(group.expenses, list):
         raise ValueError("invalid_expenses")
     for bill in group.expenses:
+        if not isinstance(bill, dict) or str(bill["group_id"]) != group.group_id:
+            raise ValueError("invalid_expense_group")
+        if bill.get("deleted") is True:
+            continue
         parties = [share["user_id"] for share in bill["allocations"]]
         if (
             not is_user_id(bill["payer_id"])
@@ -155,6 +199,7 @@ def _check_snapshot(group):
             or len(set(parties)) != len(parties)
         ):
             raise ValueError("invalid_expense_party")
+        yield bill
 
 
 def _validate(data, actor, members):

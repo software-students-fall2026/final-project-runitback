@@ -118,7 +118,7 @@ if [ "$(/usr/bin/wc -l < "$TRACE")" -eq "$FAIL_AT" ]; then
 fi
 case "$*" in
     "network create "*) echo network-id ;;
-    "create "*mongo:8.0) echo mongo-id ;;
+    "create "*mongo:8.0*) echo mongo-id ;;
     "create "*) echo api-id ;;
 esac
 """,
@@ -146,19 +146,24 @@ def test_image_sequence(run_image):
     tag = commands[0].split()[2]
     run_id = tag.removeprefix("runitback-api:ci-")
     assert len(run_id) == 32
+    initiate = [line for line in commands if line.startswith("exec mongo-id ")]
+    assert len(initiate) == 2 and "rs.initiate(" in initiate[0]
     assert commands == [
         f"build -t {tag} api",
         f"network create --internal runitback-api-{run_id}",
         "create --network network-id --network-alias mongo "
-        "--tmpfs /data/db --tmpfs /data/configdb mongo:8.0",
-        "create --network network-id --pull=never -e MONGO_URI=mongodb://mongo:27017 "
+        "--tmpfs /data/db --tmpfs /data/configdb mongo:8.0 --replSet rs0 --bind_ip_all",
+        "create --network network-id --pull=never "
+        "-e MONGO_URI=mongodb://mongo:27017/?replicaSet=rs0 "
         f"-e MONGO_DBNAME=ci_{run_id} {tag}",
         "start mongo-id",
+        initiate[0],
         "start api-id",
         "exec -i api-id python -I - ready",
         "stop mongo-id",
         "exec -i api-id python -I - unavailable",
         "start mongo-id",
+        initiate[0],
         "exec -i api-id python -I - ready",
         "rm -fv api-id",
         "rm -fv mongo-id",
@@ -167,7 +172,7 @@ def test_image_sequence(run_image):
     ]
 
 
-@pytest.mark.parametrize("fail_at", range(1, 16))
+@pytest.mark.parametrize("fail_at", range(1, 18))
 def test_image_fails_closed(run_image, fail_at):
     """Every failed command blocks later work, with cleanup of owned resources only."""
     status, commands = run_image(fail_at)
@@ -180,5 +185,5 @@ def test_image_fails_closed(run_image, fail_at):
         f"image rm {tag}",
     ]
     # The first four commands acquire resources, the last four release them.
-    remaining = min(fail_at - 1, len(cleanup), 15 - fail_at)
+    remaining = min(fail_at - 1, len(cleanup), 17 - fail_at)
     assert commands[fail_at:] == cleanup[len(cleanup) - remaining :]

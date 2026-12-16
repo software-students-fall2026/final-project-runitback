@@ -3,10 +3,29 @@
 [![API CI](https://github.com/software-students-fall2026/final-project-runitback/actions/workflows/api.yml/badge.svg?branch=main)](https://github.com/software-students-fall2026/final-project-runitback/actions/workflows/api.yml)
 [![Web CI/CD](https://github.com/software-students-fall2026/final-project-runitback/actions/workflows/web-ci-cd.yml/badge.svg?branch=main)](https://github.com/software-students-fall2026/final-project-runitback/actions/workflows/web-ci-cd.yml)
 
-The web app uses the API over HTTP. Only the API connects to MongoDB.
-It connects sign-in, groups, expenses, balances, repayments and Insights.
-See [API.md](API.md) for the contract and
-[tests/dinner.json](tests/dinner.json) for a split example.
+RunItBack helps groups split shared bills, see who owes whom and record
+repayments. The Flask web app calls the Flask API over HTTP. Only the API
+connects to MongoDB.
+
+[Team report](ai/report.md) · [API contract](API.md) · [Dinner example](tests/dinner.json)
+
+Built by [Brian Dai](https://github.com/BrianDai22),
+[Mihir Ganesan](https://github.com/mihirgan06),
+[Theo Goldstine](https://github.com/theoegoldstine),
+[Yash Pandya](https://github.com/yash-pandya9798) and
+[Linh Tran](https://github.com/katiettran).
+
+## Split a bill
+
+Open a group’s **Expenses**, enter a description and amount, then save.
+The default split is equal. You can change the payer, date and participants
+or split by exact amounts, percentages or shares. Splitting $10 among three
+people gives $3.34, $3.33 and $3.33. The lowest user ID gets the extra cent
+regardless of selection order.
+
+If you retry a confirmed repayment after the other person leaves, you may
+see a permission error. Check repayment history before trying again.
+The original confirmation still counts toward the balance.
 
 ## Manage groups
 
@@ -44,14 +63,21 @@ The local dashboard uses the signed-in member’s session. Spending excludes und
 
 ## Start all three services
 
-From the repository root with Docker Compose installed and ports 5001 and
-5002 free, run:
+Use Docker Desktop with Linux containers on Windows or macOS, or Docker
+Engine with the Compose plugin on Linux. Compose configures all three
+services locally. No `.env` file, database import or cloud account is
+required. The Dinner walkthrough below is optional.
+
+With ports 5001 and 5002 free, run these commands from the repository root
+in a terminal (PowerShell on Windows).
 
 ```sh
 docker compose up --build -d --wait
 docker compose ps
-curl -i http://127.0.0.1:5002/api/ready
 ```
+
+Open [API readiness](http://127.0.0.1:5002/api/ready) and check that
+`ready` is `true`.
 
 Open [RunItBack](http://127.0.0.1:5001/). Use three separate browser profiles
 or log out between signups. Register three local test accounts. For example,
@@ -216,7 +242,7 @@ export RUNITBACK_LOCAL_HTTP=1
 web/.venv/bin/python -m web.app
 ```
 
-After installation, rerun only the last command in each terminal. Start
+In a new web terminal, repeat both exports before starting the app. Start
 both modules from the repository root so package imports work as in Docker.
 
 ## Check the connection

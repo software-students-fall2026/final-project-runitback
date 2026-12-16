@@ -1,0 +1,26 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #f6f7f2;
+  color: #142f26;
+  font: 1rem/1.5 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.wrap { width: min(1040px, 92%); margin: auto; }
+header { background: white; border-bottom: 1px solid #dce3db; }
+.brand, .group, .bill { display: flex; align-items: center; gap: 12px; }
+.brand { padding: 18px 0; font-weight: 800; font-size: 1.2rem; letter-spacing: -.04em; }
+.group { margin: 40px 0 24px; flex-wrap: wrap; }
+h1, h2 { margin: 0; letter-spacing: -.04em; line-height: 1.2; overflow-wrap: anywhere; }
+h1 { font-size: clamp(2rem, 5vw, 2.75rem); }
+h2 { font-size: 1.35rem; }
+.group span { background: #e1ebdd; color: #24573e; padding: 4px 12px; border-radius: 20px; font-size: .86rem; }
+section { padding: clamp(18px, 3vw, 30px); background: white; border: 1px solid #dce3db; border-radius: 20px; min-width: 0; }
+ul { list-style: none; padding: 0; margin: 0; }
+.date, small, p { color: #54675f; }
+.date { font-size: .8rem; margin-top: 24px; border-bottom: 1px solid #e2e8df; padding-bottom: 6px; }
+.bill { justify-content: space-between; padding: 16px 0; }
+.bill + .bill { border-top: 1px solid #edf0ec; }
+.bill div { overflow-wrap: anywhere; }
+.bill div:last-child { text-align: right; flex-shrink: 0; max-width: 56%; }
+small { display: block; margin-top: 3px; font-size: .875rem; }

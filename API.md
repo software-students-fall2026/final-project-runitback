@@ -1,8 +1,7 @@
 # RunItBack API contracts
 
-The web app calls the Flask API over HTTP. Only the two probes below are
-implemented on this branch. The feature routes are proposed contracts for
-parallel development. Use [the shared example](tests/dinner.json) as mock
+The web app calls the Flask API over HTTP. This branch implements the two
+probes and account routes. Group routes remain proposed contracts. Use [the shared example](tests/dinner.json) as mock
 data until the owners implement them. It contains no credentials.
 
 ## Running endpoints
@@ -60,6 +59,19 @@ or confirmation.
 | POST `/auth/login` | Same fields | 200 with `user_id`, `session_id` | 401 invalid credentials |
 | GET `/auth/session` | Bearer token | 200 with `user_id` | 401 invalid, expired or revoked |
 | POST `/auth/logout` | Bearer token | 204 after revocation, including retries | 503 if revocation cannot be confirmed |
+
+### Using the account API
+
+POST `{"username":"Test_1","password":"dummy password"}` as JSON to
+`/api/auth/register` or `/api/auth/login`. Keep the returned `session_id`
+private. Send it as `Authorization: Bearer <session_id>` on
+`GET /api/auth/session` and `POST /api/auth/logout`. Each login issues a
+separate token. Logout revokes only the supplied token.
+
+Sessions expire after 24 hours. MongoDB stores the SHA-256 digest as the
+session key and removes expired records via a TTL index. The API checks
+expiry on every lookup. If session creation fails after registration,
+try logging in when service resumes.
 
 Proposed mapping to PR #2's `AccountService`: `register` and `authenticate`
 return the user ID or `None` for a duplicate or bad credentials respectively.

@@ -60,7 +60,16 @@ applies only to that command. Restart both with `python app.py` to use the defau
 
 ## Run the tests
 
-Run from the repository root to check coverage for each installed application.
+After installing both environments, run the following from the repository
+root. The web environment currently includes all dependencies needed by the
+API and privacy tests. Neither server needs to be running.
+
+```sh
+web/.venv/bin/python -m coverage run --source=api,web --omit='*/tests/*,*/.venv/*' -m pytest
+web/.venv/bin/python -m coverage report -m
+```
+
+Check the 80% threshold separately for each application from the root.
 
 ```sh
 api/.venv/bin/python -m coverage run --source=api --omit='*/tests/*,*/.venv/*' -m pytest api
@@ -68,3 +77,7 @@ api/.venv/bin/python -m coverage report -m --fail-under=80
 web/.venv/bin/python -m coverage run --source=web --omit='*/tests/*,*/.venv/*' -m pytest web
 web/.venv/bin/python -m coverage report -m --fail-under=80
 ```
+
+Inside either subsystem with its environment active, `python -m pytest tests`
+runs just that suite. Web tests simulate responses and check the exact URL
+requested. Use the browser steps above to check the live connection.

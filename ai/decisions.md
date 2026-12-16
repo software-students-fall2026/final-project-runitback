@@ -141,6 +141,22 @@ A static success message could hide an outage. Stopping and restarting
 the API lets a reviewer check failure and recovery without a database.
 With one call there is no shared HTTP client module yet.
 
+## December 15, 2026 — Brian's test discovery and API address decisions
+
+Brian caught a failure when running the application tests together. Both
+suites passed in their own directories, but importing `app` failed from the
+repository root. Adding both directories to the search path exposed a second
+collision between the two `test_app.py` files. Running pytest without paths
+had reported success because it only discovered the five privacy tests.
+
+Brian approved explicit imports from `api.app` and `web.app`, package markers
+for both apps and test directories, and discovery of all three test suites.
+This keeps the module names distinct for local and CI runs. Changing the
+search path could load the wrong app. Running only from each subdirectory
+would leave the root failure in place. Pytest's importlib mode could avoid
+the test filename collision, but standard packages also make the app imports
+and mock targets clear. Coverage is checked independently for each app.
+
 Brian also chose an optional `API_URL` because a hardcoded loopback address
 would point back to the web container when the API runs separately. Reading
 it with Python's `os.getenv` at startup preserves the existing local default

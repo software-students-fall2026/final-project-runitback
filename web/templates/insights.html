@@ -1,42 +1,84 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>RunItBack Insights</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='insights.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='group_nav.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='site_header.css') }}">
-  </head>
-  <body>
-    {% include "site_header.html" %}
-    <main class="dashboard">
-      {% include "group_nav.html" %}
-      <h1>Group Insights</h1>
-      <div class="filters">
-        <form method="get">
-          <label>Month <input type="month" name="month" value="{{ month or '' }}" required></label>
-          <button type="submit">Show month</button>
-        </form>
-        <form method="get">
-          <label>Year <input type="number" name="year" min="2000" max="9999" value="{{ year or '' }}" required></label>
-          <button type="submit">Show year</button>
-        </form>
-        <a href="{{ request.path }}">All time</a>
-      </div>
-      {% if error %}<p class="state error" role="alert">{{ error }}</p>{% endif %}
-      {% if insights %}
-      <section class="metrics" aria-label="Insight metrics">
-        <article><h2>Group spending</h2><p>{{ insights.group_spending_cents | money }}</p></article>
-        <article><h2>Your share</h2><p>{{ insights.personal_share_cents | money }}</p></article>
-        <article><h2>Amount paid</h2><p>{{ insights.amount_paid_cents | money }}</p></article>
-        <article><h2>Largest expense</h2><p>{% if insights.largest_expense %}{{ insights.largest_expense.description }}: {{ insights.largest_expense.amount_cents | money }}{% else %}None{% endif %}</p></article>
-      </section>
-      <section class="charts">
-        <article><h2>Spending over time</h2>{% set max_spending = (insights.spending_over_time | map(attribute='amount_cents') | max) if insights.spending_over_time else 1 %}<ul class="bars">{% for point in insights.spending_over_time %}<li><span>{{ point.period }}</span><meter min="0" max="{{ max_spending }}" value="{{ point.amount_cents }}">{{ point.amount_cents }}</meter><strong>{{ point.amount_cents | money }}</strong></li>{% else %}<li class="state">No expenses in this period.</li>{% endfor %}</ul></article>
-        <article><h2>Paid by member</h2>{% set max_paid = (insights.paid_by_member | map(attribute='amount_cents') | max) if insights.paid_by_member else 1 %}<ul class="bars">{% for member in insights.paid_by_member %}<li><span>{{ group.names.get(member.user_id, 'Former member') }}</span><meter min="0" max="{{ max_paid }}" value="{{ member.amount_cents }}">{{ member.amount_cents }}</meter><strong>{{ member.amount_cents | money }}</strong></li>{% else %}<li class="state">No payments in this period.</li>{% endfor %}</ul></article>
-      </section>
+{% extends "workspace.html" %}
+{% set page_style = "insights.css" %}
+{% set main_class = "dashboard" %}
+{% block title %}{% if group.name %}{{ group.name }} · {% endif %}Insights{% endblock %}
+{% block assets %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='insights_ui.css') }}">
+{% endblock %}
+{% block content %}
+  <div class="filters">
+    <form method="get">
+      <label>Month <input type="month" name="month" value="{{ month or '' }}" required></label>
+      <button type="submit">Show month</button>
+    </form>
+    <form method="get">
+      <label>Year <input type="number" name="year" min="2000" max="9999" value="{{ year or '' }}" required></label>
+      <button type="submit">Show year</button>
+    </form>
+    <a href="{{ request.path }}">All time</a>
+  </div>
+  {% if error %}<p class="state error" role="alert">{{ error }}</p>{% endif %}
+  {% if insights %}
+  <section class="metrics" aria-label="Insight metrics">
+    <article><h2>Group spending</h2><p>{{ insights.group_spending_cents | money }}</p></article>
+    <article><h2>Your share</h2><p>{{ insights.personal_share_cents | money }}</p></article>
+    <article><h2>You paid</h2><p>{{ insights.amount_paid_cents | money }}</p></article>
+    <article>
+      <h2>Largest expense</h2>
+      <p>
+        {% if insights.largest_expense %}
+          {{ insights.largest_expense.amount_cents | money }}
+          <span>{{ insights.largest_expense.description }}</span>
+        {% else %}
+          —
+        {% endif %}
+      </p>
+    </article>
+  </section>
+  <section class="charts">
+    <article>
+      <h2>Spending over time</h2>
+      {% set points = insights.spending_over_time %}
+      {% if points %}
+        {% set max_spending = (points | map(attribute='amount_cents') | max) or 1 %}
+        {% set compact_trend = points|length <= 5 %}
+        <ul class="bars {{ 'trend' if compact_trend else 'byPerson trend-list' }}">
+          {% for point in points %}
+            <li>
+              <span>{{ point.period }}</span>
+              {% if compact_trend %}
+                <i style="height: {{ (120 * point.amount_cents / max_spending)|round(1) }}px" aria-hidden="true"></i>
+              {% else %}
+                <meter min="0" max="{{ max_spending }}" value="{{ point.amount_cents }}" aria-hidden="true"></meter>
+              {% endif %}
+              <strong>{{ point.amount_cents | money }}</strong>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="empty-period">No expenses in this period.</p>
       {% endif %}
-    </main>
-  </body>
-</html>
+    </article>
+    <article>
+      <h2>Paid by member</h2>
+      {% set rows = insights.paid_by_member %}
+      {% if rows %}
+        {% set max_paid = (rows | map(attribute='amount_cents') | max) or 1 %}
+        <ul class="bars byPerson">
+          {% for member in rows %}
+            {% set name = group.names.get(member.user_id, 'Former member') %}
+            <li>
+              <span class="face" aria-hidden="true">{{ name[:1]|upper }}</span>
+              <span>{{ name }}</span>
+              <meter min="0" max="{{ max_paid }}" value="{{ member.amount_cents }}" aria-hidden="true"></meter>
+              <strong>{{ member.amount_cents | money }}</strong>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="empty-period">No payments in this period.</p>
+      {% endif %}
+    </article>
+  </section>
+  {% endif %}
+{% endblock %}

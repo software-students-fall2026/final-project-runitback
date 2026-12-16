@@ -1,0 +1,27 @@
+body .payment-entry .payers {
+  grid-template-columns: repeat(auto-fit, minmax(min(84px, 100%), 1fr));
+}
+
+body .payment-entry .payers label {
+  min-height: 106px;
+  padding: 12px 8px;
+  text-align: center;
+}
+
+body .payment-entry .payment-review {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+body .payment-entry .payment-review .cancel {
+  color: #0051ad;
+  background: #edf4fe;
+  text-decoration: none;
+}
+
+body .payment-entry .payment-review .cancel:hover {
+  color: #004289;
+  background: #dcecff;
+  text-decoration: none;
+}

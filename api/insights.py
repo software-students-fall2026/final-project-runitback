@@ -54,16 +54,16 @@ def _authorized_expenses(database, group_id, actor_id, month=None, year=None):
     date_filter = expense_date_filter(month, year)
     if isinstance(actor_id, str) and ObjectId.is_valid(actor_id):
         actor_id = ObjectId(actor_id)
-    group = database["groups"].find_one({"_id": group_id})
-    if group is None:
-        raise GroupNotFound
-    if actor_id not in group["member_ids"]:
-        raise GroupAccessDenied
-
     query = {"group_id": group_id, "deleted": {"$ne": True}}
     if date_filter:
         query["expense_date"] = date_filter
-    return group, list(database["expenses"].find(query))
+    with database.client.start_session(snapshot=True) as session:
+        group = database["groups"].find_one({"_id": group_id}, session=session)
+        if group is None:
+            raise GroupNotFound
+        if actor_id not in group["member_ids"]:
+            raise GroupAccessDenied
+        return group, list(database["expenses"].find(query, session=session))
 
 
 def group_insights(database, group_id, actor_id, month=None, year=None):

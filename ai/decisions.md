@@ -311,3 +311,8 @@ removal with real users, revisit a design where removal and expense writes
 both conditionally update the same group record inside transactions. That
 would require a transaction-capable deployment and coordination across the
 group and expense features. Reading membership twice cannot guarantee it.
+
+PR #7 still checks the session inside the account route. Brian chose to
+test the expense blueprint with an injected validator and leave production
+registration disabled until Mihir's shared validator is available. This
+avoids a second implementation of bearer tokens and session expiry.

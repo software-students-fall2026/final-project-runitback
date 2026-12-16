@@ -1,0 +1,191 @@
+"""Exercise the HTTP contracts with controlled identities and group records."""
+
+import json
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+from bson import ObjectId
+from flask import abort, make_response
+from pymongo.errors import NetworkTimeout, PyMongoError
+
+from api.app import create_app
+from api.expense_routes import create_expense_blueprint
+from api.expense_store import prepare_expense
+
+DINNER = json.loads(
+    (Path(__file__).resolve().parents[2] / "tests/dinner.json").read_text(
+        encoding="utf-8"
+    )
+)
+DATA = DINNER["expense_request"]
+A, B, C = map(ObjectId, DINNER["group"]["member_ids"])
+GROUP = ObjectId(DINNER["group"]["id"])
+BILL = ObjectId(DINNER["expense"]["id"])
+LIST = f"/api/groups/{GROUP}/expenses"
+ITEM = f"/api/expenses/{BILL}"
+EDIT = {"amount_cents": 1100, "expected_version": 1}
+DELETE = {"expected_version": 1}
+
+
+@pytest.fixture(name="context")
+def expense_context():
+    """Only this app registers the blueprint. No bearer tokens are involved."""
+    app = create_app()
+    app.extensions["mongo"].client.close()
+    db = Mock()
+    app.extensions["mongo"] = db
+    db.groups.find_one.return_value = {
+        "_id": GROUP,
+        "owner_id": B,
+        "member_ids": [A, B, C],
+    }
+    bill = prepare_expense(GROUP, A, DATA)
+    bill["_id"] = BILL
+    db.expenses.find_one.return_value = bill
+    db.expenses.update_one.return_value.matched_count = 1
+    db.expenses.delete_one.return_value.deleted_count = 1
+    db.expenses.find.return_value.sort.return_value = [bill]
+    db.expenses.insert_one.return_value.inserted_id = BILL
+    identity = Mock(return_value=A)
+    app.register_blueprint(create_expense_blueprint(identity))
+    return app.test_client(), db, identity
+
+
+def test_disabled_in_production():
+    """No development login or expense registration in the default app."""
+    app = create_app()
+    assert "expenses" not in app.blueprints
+    assert app.test_client().get(LIST).status_code == 404
+    app.extensions["mongo"].client.close()
+
+
+@pytest.mark.parametrize(
+    "method,path", [("get", LIST), ("post", LIST), ("patch", ITEM), ("delete", ITEM)]
+)
+@pytest.mark.parametrize(
+    "status,code", [(401, "invalid_session"), (503, "account_unavailable")]
+)
+def test_session_failure(context, method, path, status, code):
+    """Respect the validator's errors before any group or expense lookup."""
+    client, db, identity = context
+
+    def failure():
+        abort(make_response({"error": code}, status))
+
+    identity.side_effect = failure
+    response = getattr(client, method)(path)
+    assert response.status_code == status and response.json == {"error": code}
+    identity.assert_called_once_with()
+    assert not db.mock_calls
+
+
+def test_create_and_list(context):
+    """Derive the creator from the session even if the payer differs."""
+    client, db, identity = context
+    identity.return_value = B
+    response = client.post(LIST, json=DATA)
+    assert response.status_code == 201
+    assert response.json["creator_id"] == str(B)
+    assert response.json["payer_id"] == str(A)
+    assert response.json["allocations"] == DINNER["expense"]["allocations"]
+    db.groups.find_one.assert_called_with({"_id": GROUP})
+    assert db.expenses.insert_one.call_args.args[0]["creator_id"] == B
+    db.groups.find_one.return_value["member_ids"].remove(C)
+    history = client.get(LIST)
+    assert history.status_code == 200
+    assert history.json[0]["allocations"] == DINNER["expense"]["allocations"]
+    db.expenses.find.assert_called_once_with({"group_id": GROUP})
+
+
+@pytest.mark.parametrize(
+    "method,path,body",
+    [
+        ("post", LIST, DATA),
+        ("get", LIST, None),
+        ("patch", ITEM, EDIT),
+        ("delete", ITEM, DELETE),
+    ],
+)
+def test_former_creator(context, method, path, body):
+    """A valid session does not restore a former member's access."""
+    client, db, _ = context
+    db.groups.find_one.return_value["member_ids"].remove(A)
+    response = getattr(client, method)(path, json=body)
+    assert response.status_code == 403
+    db.expenses.find.assert_not_called()
+    db.expenses.insert_one.assert_not_called()
+    db.expenses.update_one.assert_not_called()
+    db.expenses.delete_one.assert_not_called()
+
+
+@pytest.mark.parametrize("method,body", [("patch", EDIT), ("delete", DELETE)])
+def test_group_owner_cannot_modify_others_bills(context, method, body):
+    """Group ownership is distinct from authorship."""
+    client, db, identity = context
+    identity.return_value = B
+    assert getattr(client, method)(ITEM, json=body).status_code == 403
+    db.expenses.update_one.assert_not_called()
+    db.expenses.delete_one.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"payer_id": str(BILL)},
+        {"participant_ids": [str(BILL)]},
+        {"participant_ids": None},
+        {"creator_id": str(B)},
+        {"amount_cents": 0},
+    ],
+)
+def test_invalid_inputs(context, changes):
+    """Reject outsiders, forged ownership and malformed fields before writing."""
+    client, db, _ = context
+    assert client.post(LIST, json={**DATA, **changes}).status_code == 400
+    assert client.patch(ITEM, json={**EDIT, **changes}).status_code == 400
+    db.expenses.insert_one.assert_not_called()
+    db.expenses.update_one.assert_not_called()
+
+
+def test_update_delete_and_conflicts(context):
+    """Preserve the store's version checks and error codes over HTTP."""
+    client, db, _ = context
+    edited = client.patch(ITEM, json=EDIT)
+    assert edited.status_code == 200 and edited.json["version"] == 2
+    assert [row["amount_cents"] for row in edited.json["allocations"]] == [
+        367,
+        367,
+        366,
+    ]
+    db.expenses.update_one.return_value.matched_count = 0
+    assert client.patch(ITEM, json=EDIT).status_code == 409
+    assert client.delete(ITEM, json={"expected_version": 2}).status_code == 409
+    assert client.delete(ITEM, json={}).status_code == 400
+    assert client.delete(ITEM, json=EDIT).status_code == 400
+    response = client.delete(ITEM, json=DELETE)
+    assert response.status_code == 204 and not response.data
+
+
+def test_errors(context):
+    """Handle bad JSON, invalid IDs, missing records and outages explicitly."""
+    client, db, _ = context
+    assert (
+        client.post(LIST, data="[", content_type="application/json").status_code == 400
+    )
+    assert client.get("/api/groups/invalid/expenses").status_code == 400
+    db.expenses.update_one.side_effect = NetworkTimeout("internal")
+    failure = client.patch(ITEM, json=EDIT)
+    assert failure.status_code == 503 and failure.json == {
+        "error": "expense_reload_required"
+    }
+    db.expenses.update_one.assert_called_once()
+    db.expenses.find_one.return_value = None
+    assert client.delete(ITEM, json=DELETE).status_code == 404
+    db.groups.find_one.return_value = None
+    assert client.get(LIST).status_code == 404
+    db.groups.find_one.side_effect = PyMongoError("internal")
+    failure = client.get(LIST)
+    assert failure.status_code == 503 and failure.json == {
+        "error": "service_unavailable"
+    }

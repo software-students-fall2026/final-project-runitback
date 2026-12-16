@@ -1,7 +1,7 @@
 # RunItBack API contracts
 
 The web app calls the Flask API over HTTP. Only the two probes below are
-implemented on this branch. The feature routes are proposed contracts for
+enabled in the production app. The feature routes are proposed contracts for
 parallel development. Use [the shared example](tests/dinner.json) as mock
 data until the owners implement them. It contains no credentials.
 
@@ -79,7 +79,7 @@ adapter internally while retaining the shared HTTP contract.
 | Yash | GET / PATCH / DELETE `/groups/{id}` | Read, rename with `name` or delete as owner |
 | Yash | POST `/groups/join` | `invite_code` returns the joined group |
 | Brian | POST / GET `/groups/{id}/expenses` | Create from the example request or list saved expenses |
-| Brian | PATCH / DELETE `/expenses/{id}` | Creator only. Recalculate allocations when amount or split changes. |
+| Brian | PATCH / DELETE `/expenses/{id}` | Current member and creator only. Respect read-only history. Recalculate allocations when amount or split changes. |
 | Theo | GET `/groups/{id}/balances` | Array of `user_id`, `balance_cents`. Positive means owed money. |
 | Theo | POST / GET `/groups/{id}/repayments` | Record `payer_id`, `recipient_id`, `amount_cents` or list payments |
 | Theo | POST `/repayments/{id}/confirm` | Recipient confirms once. Repeating returns the same confirmed payment. |
@@ -205,3 +205,16 @@ does not grant permission to change another creator's expense.
 - The group feature must require a zero net balance and no pending
   repayments involving the departing member as sender or recipient before
   departure or removal. The expense handlers do not implement group removal.
+
+The expense blueprint is registered only by tests with a controlled session
+validator. The real validator must return the authenticated user ObjectId
+or end the request with a shared JSON error before database access. The
+production factory leaves the blueprint disabled.
+
+Send `expected_version` in the JSON body of PATCH alongside changed fields.
+DELETE takes a JSON body containing only `expected_version`. The handlers
+load the group from the saved expense for both operations.
+Membership is checked on each request, before the expense write.
+If a removal commits between that check and the write, the in-flight request
+can still succeed. The expense version protects the bill alone. A second
+membership lookup would shorten this interval but leave the same race.

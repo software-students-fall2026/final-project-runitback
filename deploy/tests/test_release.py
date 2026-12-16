@@ -252,3 +252,26 @@ def test_unknown_service_is_rejected():
     """A wrong workflow input must not deploy anything."""
     with pytest.raises(release.ReleaseError, match="unknown service"):
         release.main(["database", "team", "new"])
+
+
+@pytest.mark.parametrize("order", ORDERS)
+@pytest.mark.parametrize("snapshot", ["desired", "active"])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_peer_tag_regression(platform, order, snapshot, reverse, capsys):
+    """Reject a peer-only rollback between readiness and the final app read."""
+    released, peer = order
+    if reverse:
+        platform.spec["services"].reverse()
+        platform.active["spec"]["services"].reverse()
+
+    def regress_peer():
+        spec = platform.spec if snapshot == "desired" else platform.active["spec"]
+        images = {row["name"]: row["image"] for row in spec["services"]}
+        assert images[released]["tag"] == images[peer]["tag"] == "new"
+        images[peer]["tag"] = "old"
+
+    published = {(released, "new"), (peer, "new")}
+    with pytest.raises(release.ReleaseError, match="replaced the released tags"):
+        run_release(platform, released, "new", published, at_ready=regress_peer)
+    output = capsys.readouterr()
+    assert "is live" not in output.out + output.err

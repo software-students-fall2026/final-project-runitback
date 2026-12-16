@@ -424,3 +424,11 @@ Opening a history row reveals the saved allocations in place. The group
 list already includes them, so expanding a row needs no extra request.
 Recalculating here could change historical rounding. An excluded payer
 still appears in the summary and has no invented allocation.
+
+## December 16, 2026 — Brian's versioned expense edits
+
+Reuse the entry form with the stored split inputs. Bind the expense ID
+and version to the signed form. A stale submission keeps the draft visible
+but locks saving until reload. Automatically applying it to a newer version
+would defeat the API's conflict check. Only a current creator with active
+parties sees an edit link. The API independently checks those permissions.

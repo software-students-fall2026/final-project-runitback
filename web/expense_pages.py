@@ -5,10 +5,18 @@ import hashlib
 import hmac
 import secrets
 
-from flask import Blueprint, current_app, redirect, render_template, request
+from flask import (
+    Blueprint,
+    current_app,
+    redirect,
+    render_template,
+    request,
+    url_for,
+    abort,
+)
 
-from web.expense_client import ExpenseError, create_expense, list_expenses
-from web.expense_form import expense_input
+from web.expense_client import ExpenseError, create_expense, edit_expense, list_expenses
+from web.expense_form import expense_input, edit_input
 
 
 def dollars(cents):
@@ -16,23 +24,27 @@ def dollars(cents):
     return f"${cents // 100:,}.{cents % 100:02d}"
 
 
-def _signature(group, key):
+def _signature(group, key, action="create"):
     """Bind a submission to the session and the people shown on the form."""
-    fields = [group["session_id"], group["id"], *sorted(group["member_ids"]), key]
+    fields = [
+        group["session_id"],
+        group["id"],
+        *sorted(group["member_ids"]),
+        action,
+        key,
+    ]
     return hmac.new(
         current_app.secret_key.encode(), "|".join(fields).encode(), hashlib.sha256
     ).hexdigest()
 
 
-def _submit(group, key):
+def _verify(group, key, action):
     """Check the group snapshot before accepting any optional changes."""
     signature = request.form.get("signature", "")
     if not key or not hmac.compare_digest(
-        signature.encode(), _signature(group, key).encode()
+        signature.encode(), _signature(group, key, action).encode()
     ):
         raise ExpenseError(409, "changed_group")
-    data = expense_input(request.form, group)
-    create_expense(group["id"], group["session_id"], data, key)
 
 
 def _validation_message(error):
@@ -43,54 +55,93 @@ def _validation_message(error):
     return "Check the expense details and try again."
 
 
+def _can_edit(group, bill):
+    people = [bill["payer_id"], *bill["participant_ids"]]
+    return bill["creator_id"] == group["user_id"] and set(people).issubset(
+        group["member_ids"]
+    )
+
+
+def _write_message(error):
+    if error.status == 400:
+        return _validation_message(error)
+    if str(error) == "changed_group":
+        return "This form is out of date. Reload to check the group."
+    if str(error) == "expense_conflict":
+        return (
+            "This expense changed since you opened it. Your changes weren’t saved. "
+            "Reload before editing again."
+        )
+    if error.status in (403, 404):
+        return "This expense is no longer available to change. Reload history."
+    return "Couldn’t confirm the change. Reload history before trying again."
+
+
+def _save(group, key, expense_id):
+    action = f"edit:{expense_id}" if expense_id else "create"
+    _verify(group, key, action)
+    data = expense_input(request.form, group)
+    if expense_id:
+        return edit_expense(expense_id, group["session_id"], data, int(key))
+    return create_expense(group["id"], group["session_id"], data, key)
+
+
+def _page(group, expense_id, key, message=None, status=200):
+    """Render one form for both creation and edits, keeping failed input intact."""
+    values = request.form
+    try:
+        expenses = list_expenses(group["id"], group["session_id"])
+    except ExpenseError as error:
+        expenses = None
+        status = error.status
+    if expense_id and request.method == "GET" and expenses is not None:
+        bill = next((row for row in expenses if row["id"] == expense_id), None)
+        if bill is None:
+            abort(404)
+        if not _can_edit(group, bill):
+            abort(403)
+        key = str(bill["version"])
+        values = edit_input(bill)
+    locked = status not in (200, 400) or expenses is None
+    action = f"edit:{expense_id}" if expense_id else "create"
+    return (
+        render_template(
+            "expenses.html",
+            group=group,
+            today=date.today().isoformat(),
+            expenses=expenses,
+            key=key,
+            signature="" if locked else _signature(group, key, action),
+            message=message,
+            locked=locked,
+            editing=expense_id,
+            fields=values,
+            can_edit=_can_edit,
+        ),
+        status,
+    )
+
+
 def create_expense_pages(require_group):
     """The adapter supplies the actor, session, group and member names."""
     pages = Blueprint("expense_pages", __name__)
     pages.add_app_template_filter(dollars, "dollars")
 
     @pages.route("/groups/<group_id>/expenses", methods=["GET", "POST"])
-    def history(group_id):
+    @pages.route(
+        "/groups/<group_id>/expenses/<expense_id>/edit", methods=["GET", "POST"]
+    )
+    def history(group_id, expense_id=None):
         group = require_group(group_id)
-        key = (
-            request.form.get("key", "")
-            if request.method == "POST"
-            else secrets.token_hex(16)
-        )
-        message = None
-        status = 200
-        if request.method == "POST":
-            try:
-                _submit(group, key)
-            except ValueError as error:
-                status, message = 400, str(error)
-            except ExpenseError as error:
-                status = error.status
-                if status == 400:
-                    message = _validation_message(error)
-                elif str(error) == "changed_group":
-                    message = "This form is out of date. Reload to check the group."
-                else:
-                    message = "Entry unconfirmed. Reload history before adding another."
-            else:
-                return redirect(request.path, code=303)
+        if request.method == "GET":
+            return _page(group, expense_id, secrets.token_hex(16))
+        key = request.form.get("expected_version" if expense_id else "key", "")
         try:
-            expenses = list_expenses(group_id, group["session_id"])
+            _save(group, key, expense_id)
+        except ValueError as error:
+            return _page(group, expense_id, key, str(error), 400)
         except ExpenseError as error:
-            expenses = None
-            status = error.status
-        locked = status not in (200, 400) or expenses is None
-        return (
-            render_template(
-                "expenses.html",
-                group=group,
-                today=date.today().isoformat(),
-                expenses=expenses,
-                key=key,
-                signature="" if locked else _signature(group, key),
-                message=message,
-                locked=locked,
-            ),
-            status,
-        )
+            return _page(group, expense_id, key, _write_message(error), error.status)
+        return redirect(url_for(".history", group_id=group_id), code=303)
 
     return pages

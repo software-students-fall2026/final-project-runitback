@@ -82,3 +82,23 @@ def expense_input(form, group):
         "participant_ids": participants,
         **_split(form, participants),
     }
+
+
+def edit_input(bill):
+    """Restore the original split inputs, not the rounded shares."""
+    data = {
+        "description": bill["description"],
+        "expense_date": bill["expense_date"],
+        "payer_id": bill["payer_id"],
+        "participant_ids": bill["participant_ids"],
+        "split_type": bill["split_type"],
+        "amount": _decimal(bill["amount_cents"]),
+    }
+    for uid, value in bill.get("split_values", {}).items():
+        mode = bill["split_type"]
+        data[f"{mode}_{uid}"] = str(value) if mode == "shares" else _decimal(value)
+    return data
+
+
+def _decimal(value):
+    return f"{value // 100}.{value % 100:02d}"

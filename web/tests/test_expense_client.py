@@ -6,7 +6,7 @@ import pytest
 import requests
 
 from web.app import create_app
-from web.expense_client import ExpenseError, create_expense, list_expenses
+from web.expense_client import ExpenseError, create_expense, edit_expense, list_expenses
 
 GROUP = "a" * 24
 KEY = "b" * 32
@@ -84,3 +84,13 @@ def test_invalid_json(send):
     with pytest.raises(ExpenseError, match="expense_reload_required"):
         create_expense(GROUP, "dummy", {}, KEY)
     send.assert_called_once()
+
+
+def test_versioned_patch(send):
+    """Only the displayed version may be edited."""
+    send.return_value.status_code = 200
+    send.return_value.json.return_value = {"id": GROUP, "version": 3}
+    assert edit_expense(GROUP, "dummy", {"amount_cents": 123}, 2)["version"] == 3
+    assert send.call_args.args == ("PATCH", f"http://api:8080/api/expenses/{GROUP}")
+    assert send.call_args.kwargs["json"] == {"amount_cents": 123, "expected_version": 2}
+    assert "Idempotency-Key" not in send.call_args.kwargs["headers"]

@@ -60,6 +60,11 @@
                           </div>
                         {% endfor %}
                       </dl>
+                      {% if can_edit(group, bill) %}
+                        <a class="edit" href="{{ url_for('.history',group_id=group.id,expense_id=bill.id) }}">Edit expense</a>
+                      {% else %}
+                        <small>Read-only</small>
+                      {% endif %}
                     </div>
                   </details>
                 </li>

@@ -1,26 +1,26 @@
 <section class="entry" aria-labelledby="new">
-  <h2 id="new">Add expense</h2>
+  <h2 id="new">{{ 'Edit expense' if editing else 'Add expense' }}</h2>
   {% if message %}<p role="alert">{{ message }}</p>{% endif %}
-  {% if locked %}<a href="{{ request.path }}">Reload history</a>{% endif %}
+  {% if locked %}<a href="{{ url_for('.history', group_id=group.id) }}">Reload history</a>{% endif %}
   <form method="post">
-    <input type="hidden" name="key" value="{{ key }}">
+    <input type="hidden" name="{{ 'expected_version' if editing else 'key' }}" value="{{ key }}">
     <input type="hidden" name="signature" value="{{ signature }}">
-    {% set payer = request.form.get('payer_id', group.user_id) %}
-    {% set selected = request.form.getlist('participant_ids') if request.method == 'POST' else group.member_ids %}
+    {% set payer = fields.get('payer_id', group.user_id) %}
+    {% set selected = request.form.getlist('participant_ids') if request.method == 'POST' else fields.get('participant_ids', group.member_ids) %}
     <label for="amount">Amount (USD)</label>
     <div class="money">
       <span aria-hidden="true">$</span>
       <input id="amount" name="amount" inputmode="decimal" placeholder="0.00"
-             value="{{ request.form.get('amount','') }}" required enterkeyhint="next"
-             {% if not locked and not (message and not request.form.get('description','').strip()) %}autofocus{% endif %}
+             value="{{ fields.get('amount','') }}" required enterkeyhint="next"
+             {% if not locked and not (message and not fields.get('description','').strip()) %}autofocus{% endif %}
              {% if locked %}readonly{% endif %}>
     </div>
     <label for="description">Description</label>
     <input id="description" name="description" placeholder="What was it for?"
-           value="{{ request.form.get('description','') }}" required enterkeyhint="done"
-           {% if not locked and message and not request.form.get('description','').strip() %}autofocus{% endif %}
+           value="{{ fields.get('description','') }}" required enterkeyhint="done"
+           {% if not locked and message and not fields.get('description','').strip() %}autofocus{% endif %}
            {% if locked %}readonly{% endif %}>
-    <details {% if message %}open{% endif %}>
+    <details {% if message or editing %}open{% endif %}>
       <summary><span id="terms">You paid · Everyone equally · Today</span></summary>
       <fieldset {% if locked %}disabled{% endif %}>
         <label for="payer">Paid by</label>
@@ -30,8 +30,8 @@
           {% endfor %}
         </select>
         <label for="day">Expense date</label>
-        <input type="date" id="day" name="expense_date" value="{{ request.form.get('expense_date', today) }}" {% if request.method == 'GET' %}data-local-today{% endif %}>
-        {% set method = request.form.get('split_type', 'equal') %}
+        <input type="date" id="day" name="expense_date" value="{{ fields.get('expense_date', today) }}" {% if request.method == 'GET' and not editing %}data-local-today{% endif %}>
+        {% set method = fields.get('split_type', 'equal') %}
         <label for="method">Split method</label>
         <select id="method" name="split_type">
           {% for mode, title in [('equal','Equal'), ('exact','Exact amounts'), ('percentage','Percentages'), ('shares','Shares')] %}
@@ -55,7 +55,7 @@
                 <label class="portion" data-mode="{{ mode }}">
                   <input aria-label="{{ name }} ({{ unit }})" name="{{ field }}"
                          inputmode="{{ 'numeric' if mode == 'shares' else 'decimal' }}"
-                         value="{{ request.form.get(field, '1' if mode == 'shares' else '') }}">
+                         value="{{ fields.get(field, '1' if mode == 'shares' else '') }}">
                   {{ unit }}
                 </label>
               {% endfor %}
@@ -65,7 +65,8 @@
       </fieldset>
     </details>
     <small id="exclusion" role="status" hidden></small>
-    <button type="submit" {% if locked %}disabled{% endif %}>Add expense</button>
+    <button type="submit" {% if locked %}disabled{% endif %}>{{ 'Save changes' if editing else 'Add expense' }}</button>
+    {% if editing and not locked %}<a class="cancel" href="{{ url_for('.history',group_id=group.id) }}">Cancel</a>{% endif %}
   </form>
 </section>
 <script src="{{ url_for('static', filename='expense_entry.js') }}" defer></script>

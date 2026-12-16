@@ -55,7 +55,7 @@ form.addEventListener("submit", (event) => {
     return;
   }
   button.disabled = true;
-  button.textContent = "Adding…";
+  button.textContent = "Saving…";
 });
 
 window.addEventListener("pageshow", (event) => {

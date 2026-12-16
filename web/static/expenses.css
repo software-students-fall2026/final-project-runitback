@@ -70,3 +70,5 @@ details[open] > .bill::after { transform: rotate(225deg); }
 .breakdown dl { margin: 8px 0 0; }
 .breakdown dl div { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; overflow-wrap: anywhere; }
 .breakdown dd { margin: 0; font-weight: 600; }
+.edit, .cancel { display: inline-block; font-weight: 600; padding: 10px 0; }
+.cancel { display: block; text-align: center; }

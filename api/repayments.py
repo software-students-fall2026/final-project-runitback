@@ -10,6 +10,7 @@ or OSError requires reloading history.
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from time import sleep
 from typing import NamedTuple
 from uuid import UUID
 
@@ -316,7 +317,11 @@ class Repayments:
         return self._write(None, None, payment_id)
 
     def _write(self, data, request, payment_id):
-        for _ in range(3):
+        # A competing write can still be committing when MongoDB aborts ours.
+        # Only a definite False below may retry. Recheck the whole group each time.
+        for delay in (0, 0.01, 0.03, 0.09, 0.18):
+            if delay:
+                sleep(delay)
             group, balances, error = self._read()
             if error:
                 return error

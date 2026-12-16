@@ -660,3 +660,36 @@ def test_corrupt_group(store, change):
     assert sender.balances() == sender.history() == UNAVAILABLE
     assert sender.create(transfer(1), str(uuid4())) == UNAVAILABLE
     assert not store.attempts
+
+
+def test_competing_payment_becomes_visible_after_aborts(store):
+    """Reload after a short conflict burst and honor the newly reserved amount."""
+    backend = Mock(wraps=store)
+    sender = Repayments(backend, DINNER, THEO)
+
+    def competing_write(*_args):
+        if backend.save_if_current.call_count == 3:
+            assert (
+                Repayments(store, DINNER, THEO).create(transfer(2000), str(uuid4()))[1]
+                == 201
+            )
+        return False
+
+    backend.save_if_current.side_effect = competing_write
+    with patch("api.repayments.sleep") as pause:
+        assert sender.create(transfer(2000), str(uuid4())) == OVERPAYMENT
+    assert pause.call_count == 3 and backend.read.call_count == 4
+    assert store.attempts == [0]
+
+
+def test_conflict_retries_are_bounded(store):
+    """Return unavailable if the group stays busy without ever accepting a write."""
+    backend = Mock(wraps=store)
+    backend.save_if_current.return_value = False
+    with patch("api.repayments.sleep") as pause:
+        assert (
+            Repayments(backend, DINNER, THEO).create(transfer(), str(uuid4()))
+            == UNAVAILABLE
+        )
+    assert backend.save_if_current.call_count == 5
+    assert pause.call_count == 4 and not store.attempts

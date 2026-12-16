@@ -54,3 +54,10 @@ def create_expense(collection, group_id, creator_id, data):
     result = _write_once(collection.insert_one, doc)
     doc["_id"] = result.inserted_id
     return doc
+
+
+def list_expenses(collection, group_id):
+    """Read the entire group history, including people who have since left."""
+    return collection.find({"group_id": ObjectId(group_id)}).sort(
+        [("expense_date", -1), ("_id", -1)]
+    )

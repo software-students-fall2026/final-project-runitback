@@ -275,3 +275,7 @@ the expense so the amount and shares can change together.
 Brian limited the no-retry rule to expense application code. A timeout can
 hide a successful write. Require a reload and leave the shared PyMongo
 client unchanged so the other features keep their existing behavior.
+
+Read history by group ID. Filtering allocations by current membership would
+change past debts when somebody leaves. The read-only history and departure
+rules await team agreement.

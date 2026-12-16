@@ -168,3 +168,7 @@ an error or does not acknowledge the write, the API maps the error to
 503 `expense_reload_required`. Reload the group expenses before taking
 further action. Never replay the request automatically. The shared driver
 configuration is unchanged.
+
+List only the requested group's expenses, newest expense date first, then
+descending ID. Preserve all saved allocations even when a participant is
+no longer a group member.

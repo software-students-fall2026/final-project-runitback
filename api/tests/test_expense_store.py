@@ -82,3 +82,14 @@ def test_timeout_response():
     assert response.json == {"error": "expense_reload_required"}
     collection.insert_one.assert_called_once()
     app.extensions["mongo"].client.close()
+
+
+def test_group_history():
+    """Use the group alone as the filter and a stable order on the same day."""
+    collection = Mock()
+    cursor = collection.find.return_value
+    cursor.sort.return_value = [saved_dinner()]
+    rows = list(store.list_expenses(collection, GROUP))
+    collection.find.assert_called_once_with({"group_id": ObjectId(GROUP)})
+    cursor.sort.assert_called_once_with([("expense_date", -1), ("_id", -1)])
+    assert serialize_expense(rows[0])["allocations"] == DINNER["expense"]["allocations"]

@@ -21,6 +21,13 @@ BILL = DINNER["expense"]
 PAYMENT = DINNER["repayment"]
 
 
+def test_empty_history():
+    """Include every current member with zero cents, even before the first bill."""
+    assert calculate_balances(GROUP, reversed(MEMBERS), [], []) == [
+        {"user_id": uid, "balance_cents": 0} for uid in MEMBERS
+    ]
+
+
 def test_confirmed_repayment():
     """Bea's confirmed payment settles her debt and leaves spending unchanged."""
     original = deepcopy(DINNER)

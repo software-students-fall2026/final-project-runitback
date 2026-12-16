@@ -90,7 +90,7 @@ sample document through the API's PyMongo connection, stops and recreates
 MongoDB, and checks readiness, liveness and persistence. It removes its own
 test containers, volume and local Compose images on exit.
 
-## Run locally
+## Run the Flask apps without Docker
 
 Use Python 3.12 and two terminals. Start each in the repository root.
 These commands use a Unix-compatible shell on macOS or Linux.
@@ -98,11 +98,9 @@ These commands use a Unix-compatible shell on macOS or Linux.
 ### Terminal 1 — API
 
 ```sh
-cd api
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python app.py
+python3 -m venv api/.venv
+api/.venv/bin/python -m pip install -r api/requirements.txt
+api/.venv/bin/python -m api.app
 ```
 
 Open [the health endpoint](http://127.0.0.1:5002/api/health). Expect HTTP 200
@@ -111,15 +109,13 @@ and `{"status":"ok"}`.
 ### Terminal 2 — web app
 
 ```sh
-cd web
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python app.py
+python3 -m venv web/.venv
+web/.venv/bin/python -m pip install -r web/requirements.txt
+web/.venv/bin/python -m web.app
 ```
 
-After the first installation, start each service from its own directory with
-`source .venv/bin/activate` followed by `python app.py`.
+After installation, rerun only the last command in each terminal. Start
+both modules from the repository root so package imports work as in Docker.
 
 ## Check the connection
 
@@ -127,7 +123,7 @@ After the first installation, start each service from its own directory with
    and a new `GET /api/health` with status 200 in terminal 1.
 2. Press Control+C in terminal 1 only. Refresh the web page. Expect
    **Backend API: Unavailable**. Terminal 2 should still be running.
-3. Run `python app.py` again in terminal 1. Refresh the web page. Expect
+3. Run `api/.venv/bin/python -m api.app` again in terminal 1. Refresh the web page. Expect
    **Backend API: Connected** and another request in the API log.
 4. Press Control+C in both terminals to stop the servers.
 
@@ -136,13 +132,13 @@ After the first installation, start each service from its own directory with
 The web app reads `API_URL` at startup and defaults to `http://127.0.0.1:5002`.
 Set it to the API base URL. The web app appends `/api/health` and accepts a
 trailing slash. To try a different port, stop both servers, then run these
-commands in their respective terminals with the environments still active.
+commands from the repository root in their respective terminals.
 
-- In `api/`, run `python -m flask --app app run --port 5082`.
-- In `web/`, run `API_URL=http://127.0.0.1:5082/ python app.py`.
+- In terminal 1 run `api/.venv/bin/python -m flask --app api.app run --port 5082`
+- In terminal 2 run `API_URL=http://127.0.0.1:5082/ web/.venv/bin/python -m web.app`
 
 Refresh the web page and check the request in the API log. The override
-applies only to that command. Restart both with `python app.py` to use the defaults.
+applies only to that command. Use the original startup commands to restore the defaults.
 
 ## Run the tests
 

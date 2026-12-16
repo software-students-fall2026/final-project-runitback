@@ -218,3 +218,10 @@ source copy so code changes can reuse that layer.
 Brian approved Compose to start both apps and MongoDB together. Service
 names avoid host-specific addresses. A named volume preserves development
 data and a separate test project isolates the persistence check.
+
+## December 15, 2026 — Brian's local startup instructions
+
+Brian requested a clean installation check. Launching app.py inside its
+directory broke package-qualified imports in a nested feature example.
+Start both modules from the repository root to match Gunicorn and pytest.
+This avoids adding custom search paths to teammate environments.

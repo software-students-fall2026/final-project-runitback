@@ -1,6 +1,7 @@
 """Group pages and invitations with a controlled login and API."""
 
 import json
+import re
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -15,6 +16,7 @@ DINNER = json.loads(
 )
 CODE = "ABCDEFGH23"
 FORM = {"csrf_token": "form"}
+JOIN = {**FORM, "code": CODE}
 GROUP = {**DINNER["group"], "members": DINNER["users"], "invite_code": CODE}
 
 
@@ -217,7 +219,7 @@ def test_invite_survives_signup(client, api, path):
     assert CODE in page.text and "Join group" in page.text
     api.assert_not_called()
     api.return_value = reply(200, GROUP)
-    joined = client.post("/invite/resume", data=FORM)
+    joined = client.post("/invite/resume", data=JOIN)
     assert (joined.status_code, joined.location) == (303, "/groups")
     assert api.call_args.kwargs["json"] == {"invite_code": CODE}
     assert pending(client) is None
@@ -233,10 +235,10 @@ def test_join_failures(client, api):
     """Keep the invite through an outage and drop it when nothing matches."""
     sign_in(client, pending_invite=CODE)
     api.side_effect = requests.Timeout
-    assert client.post("/invite/resume", data=FORM).status_code == 503
+    assert client.post("/invite/resume", data=JOIN).status_code == 503
     assert pending(client) == CODE
     api.side_effect = [reply(404, {"error": "invite_not_found"})]
-    response = client.post("/invite/resume", data=FORM)
+    response = client.post("/invite/resume", data=JOIN)
     assert response.status_code == 404 and "No group uses" in response.text
     assert pending(client) is None
     assert client.get("/invite/resume").location == "/invite"
@@ -252,6 +254,41 @@ def test_invalid_invite(client):
     assert client.get("/invite").status_code == 200
 
 
+def open_invite(client, code):
+    """Open an invite link and return the fields its confirmation page submits."""
+    page = client.get(f"/invite/{code}", follow_redirects=True).text
+    assert code in page
+    return dict(re.findall(r'type="hidden" name="(\w+)" value="([^"]*)"', page))
+
+
+def test_confirm_joins_displayed_invite(client, api):
+    """Confirming the only open invite joins that group."""
+    sign_in(client)
+    api.return_value = reply(200, GROUP)
+    joined = client.post("/invite/resume", data=open_invite(client, CODE))
+    assert (joined.status_code, joined.location) == (303, "/groups")
+    assert api.call_args.kwargs["json"] == {"invite_code": CODE}
+
+
+def test_stale_confirmation_joins_nothing(client, api):
+    """A tab that shows an older invite joins neither group."""
+    sign_in(client)
+    other = "JKLMNPQR45"
+    first = open_invite(client, CODE)
+    open_invite(client, other)
+    for form in (first, FORM):
+        stale = client.post("/invite/resume", data=form)
+        assert stale.status_code == 409 and "another invite" in stale.text
+        assert other in stale.text and CODE not in stale.text
+        api.assert_not_called()
+        assert pending(client) == other
+    # The page now shows the newer invite, so confirming it joins that one.
+    api.return_value = reply(200, GROUP)
+    fields = re.findall(r'type="hidden" name="(\w+)" value="([^"]*)"', stale.text)
+    assert client.post("/invite/resume", data=dict(fields)).status_code == 303
+    assert api.call_args.kwargs["json"] == {"invite_code": other}
+
+
 def test_sign_in_required(client, api):
     """Signed-out visitors and revoked sessions go to login."""
     with client.session_transaction() as state:
@@ -264,5 +301,5 @@ def test_sign_in_required(client, api):
     api.return_value = reply(401, {"error": "invalid_session"})
     assert client.get("/groups").location == "/login"
     for path in ("/groups", "/invite/resume"):
-        assert client.post(path, data=FORM).location == "/login"
+        assert client.post(path, data=JOIN).location == "/login"
     assert pending(client) == CODE

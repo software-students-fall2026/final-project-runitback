@@ -200,8 +200,12 @@ def resume():
     code = session.get("pending_invite")
     if not code:
         return redirect(url_for(".invite"))
-    if request.method != "POST":
-        return render_template("invite.html", code=code, error=None)
+    # Another tab may have saved a newer invite than the one this form showed.
+    stale = request.method == "POST" and request.form.get("code") != code
+    if stale or request.method != "POST":
+        error = "You opened another invite. Check this code before joining."
+        page = render_template("invite.html", code=code, error=error if stale else None)
+        return page, 409 if stale else 200
     try:
         join_group(session["session_id"], code)
     except GroupError as error:

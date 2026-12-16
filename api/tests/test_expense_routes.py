@@ -125,6 +125,29 @@ def test_former_creator(context, method, path, body):
     db.expenses.delete_one.assert_not_called()
 
 
+@pytest.mark.parametrize("removed,status", [(True, 403), (False, 200)])
+def test_membership_during_cursor_iteration(context, removed, status):
+    """Check membership after the cursor has been fully read."""
+    client, db, _ = context
+    members = [A, B, C]
+    db.groups.find_one.side_effect = lambda *_, **kw: {"member_ids": members.copy()}
+    original = db.expenses.find_one.return_value
+
+    def rows():
+        # MongoDB cursors fetch rows only when they are read.
+        if removed:
+            members.remove(A)
+        yield original
+
+    db.expenses.find.return_value.sort.return_value = rows()
+    response = client.get(LIST)
+    assert response.status_code == status
+    if removed:
+        assert response.json == {"error": "forbidden"}
+    else:
+        assert [row["id"] for row in response.json] == [str(BILL)]
+
+
 @pytest.mark.parametrize("method,body", [("patch", EDIT), ("delete", DELETE)])
 def test_group_owner_cannot_modify_others_bills(context, method, body):
     """Group ownership is distinct from authorship."""

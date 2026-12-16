@@ -2,6 +2,7 @@
 
 from unittest.mock import patch
 
+import pytest
 from bson import ObjectId
 from flask import abort, make_response, request
 from api.insights import detailed_group_insights
@@ -80,6 +81,32 @@ def test_insights_endpoint_rejects_bad_auth_and_cross_group_access():
     assert missing_auth.status_code == 401
     assert bad_token.status_code == 401
     assert denied.status_code == 403
+
+
+@pytest.mark.parametrize("removed,status", [(True, 403), (False, 200)])
+@patch("api.group_access.require_session", _validator)
+def test_expense_added_during_read(removed, status):
+    """Only current members receive totals from the initial snapshot."""
+    client, group, _ = insights_client()
+    database = client.application.extensions["mongo"]
+    expenses, read = database["expenses"], database["expenses"].find
+
+    def late_read(query, *, session):
+        before = read(query, session=session)
+        if removed:
+            database["groups"].documents[0]["member_ids"] = []
+        expenses.documents.append({**expenses.documents[0], "amount_cents": 777})
+        yield from before
+
+    with patch.object(expenses, "find", late_read):
+        response = client.get(
+            f"/api/groups/{group}/insights", headers={"Authorization": "Bearer valid"}
+        )
+    assert response.status_code == status
+    if removed:
+        assert response.get_json() == {"error": "forbidden"}
+    else:
+        assert response.get_json()["total_cents"] == 1000
 
 
 @patch("api.group_access.require_session", _outage)

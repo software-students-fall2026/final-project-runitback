@@ -4,7 +4,10 @@ import os
 import secrets
 from concurrent.futures import ThreadPoolExecutor
 from time import sleep
+from unittest.mock import patch
 from uuid import uuid4
+
+from pymongo.collection import Collection
 
 from api.app import create_app
 from api.groups import ensure_indexes
@@ -126,6 +129,50 @@ def check_race(friends, rounds=25):
     print(f"{rounds} simultaneous bills and removals passed: {sorted(outcomes)}")
 
 
+def check_reads(friends):
+    """Check both access at the end of a read and the original bill snapshot."""
+    for route in ("expenses", "insights"):
+        for change in ("remove", "rejoin", "unchanged"):
+            check_one_read(friends, route, change)
+
+
+def check_one_read(friends, route, change):
+    """Change the group after its initial lookup, before MongoDB reads bills."""
+    group = friends.group()
+    path = f"/groups/{group['id']}"
+    bea = f"{path}/members/{friends.ids['bea']}"
+    assert friends.bill(group, "alex", "alex", "cam").status_code == 201
+    find = Collection.find
+    changed = False
+
+    def late_find(rows, *args, **kwargs):
+        nonlocal changed
+        if rows.name == "expenses" and not changed:
+            changed = True
+            if change == "remove":
+                friends.call("alex", "DELETE", bea, 204)
+            if change == "rejoin":
+                friends.call("bea", "DELETE", bea, 204)
+            assert friends.bill(group, "alex", "alex", "cam").status_code == 201
+            if change == "rejoin":
+                code = {"invite_code": group["invite_code"]}
+                friends.call("bea", "POST", "/groups/join", body=code)
+        return find(rows, *args, **kwargs)
+
+    status = 403 if change == "remove" else 200
+    with patch.object(Collection, "find", late_find):
+        first = friends.call("bea", "GET", f"{path}/{route}", status)
+    assert changed
+    fresh = friends.call("bea", "GET", f"{path}/{route}", status)
+    if change == "remove":
+        assert first == fresh == {"error": "forbidden"}
+    elif route == "expenses":
+        assert (len(first), len(fresh)) == (1, 2)
+    else:
+        assert (first["total_cents"], fresh["total_cents"]) == (2000, 4000)
+    print(f"{route} during {change} passed", flush=True)
+
+
 if __name__ == "__main__":
     if os.getenv("RUNITBACK_LOCAL_SEED") != "1":
         raise SystemExit("Requires isolated local Compose.")
@@ -136,3 +183,4 @@ if __name__ == "__main__":
     check_settling(FRIENDS)
     check_leaving(FRIENDS)
     check_race(FRIENDS)
+    check_reads(FRIENDS)

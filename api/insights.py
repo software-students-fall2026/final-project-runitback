@@ -49,6 +49,16 @@ def expense_date_filter(month=None, year=None):
     return {"$gte": start.isoformat(), "$lt": end.isoformat()}
 
 
+def _authorized_group(database, group_id, actor_id, *, session=None):
+    """Return the group only while the actor is a member."""
+    group = database["groups"].find_one({"_id": group_id}, session=session)
+    if group is None:
+        raise GroupNotFound
+    if actor_id not in group["member_ids"]:
+        raise GroupAccessDenied
+    return group
+
+
 def _authorized_expenses(database, group_id, actor_id, month=None, year=None):
     """Return the authorized group and its expenses for one requested period."""
     date_filter = expense_date_filter(month, year)
@@ -58,12 +68,11 @@ def _authorized_expenses(database, group_id, actor_id, month=None, year=None):
     if date_filter:
         query["expense_date"] = date_filter
     with database.client.start_session(snapshot=True) as session:
-        group = database["groups"].find_one({"_id": group_id}, session=session)
-        if group is None:
-            raise GroupNotFound
-        if actor_id not in group["member_ids"]:
-            raise GroupAccessDenied
-        return group, list(database["expenses"].find(query, session=session))
+        group = _authorized_group(database, group_id, actor_id, session=session)
+        expenses = list(database["expenses"].find(query, session=session))
+    # Check current access, but calculate totals from the original snapshot.
+    _authorized_group(database, group_id, actor_id)
+    return group, expenses
 
 
 def group_insights(database, group_id, actor_id, month=None, year=None):

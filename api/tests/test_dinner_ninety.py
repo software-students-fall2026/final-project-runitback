@@ -14,9 +14,8 @@ class Collection:
     def __init__(self, documents):
         self.documents = deepcopy(documents)
 
-    def find_one(self, query, *, session):
+    def find_one(self, query, **_options):
         """Return a group by identifier."""
-        assert session is not None
         for document in self.documents:
             if document["id"] == query["_id"]:
                 return deepcopy(document)

@@ -61,11 +61,14 @@ def create_expense_blueprint(require_session, transaction):
         database = current_app.extensions["mongo"]
         group_id = _resource_id(group_id)
         if request.method != "POST":
-            # A second membership check could miss a departure followed by rejoining.
             with database.client.start_session(snapshot=True) as session:
                 _members(database, group_id, actor, session=session)
-                rows = store.list_expenses(database.expenses, group_id, session=session)
-                return [serialize_expense(row) for row in rows]
+                rows = list(
+                    store.list_expenses(database.expenses, group_id, session=session)
+                )
+            # Recheck current membership outside the snapshot after reading the cursor.
+            _members(database, group_id, actor)
+            return [serialize_expense(row) for row in rows]
 
         members = _members(database, group_id, actor)
         data = _body()

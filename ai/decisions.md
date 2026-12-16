@@ -392,11 +392,14 @@ and consume the expense cursor in that session, using the replica set already
 required by the ledger. This avoids adding a membership version to every
 group operation or rejecting reads whenever an unrelated bill changes.
 
-The first read fixes the point in time. An authorized request may finish
-with its earlier history after removal or group deletion. It cannot include
-later bills. New requests check access again. A failed snapshot returns 503
-without retrying outside the snapshot. This decision applies to history and
-Insights only. Expense writes keep their existing transaction checks.
+The original snapshot proposal allowed an authorized request to finish after
+removal. To preserve Yash’s revocation check from #28, recheck membership
+outside the snapshot after consuming the cursor. This adds one group lookup
+to the snapshot approach. Return 403 for a removed reader or 404 for a deleted
+group. Current and rejoined members can receive only the original snapshot.
+Changes after the final check take effect on the next request. Read failures
+return 503 without falling back to unprotected data. Expense writes keep
+their existing transaction checks.
 
 ## December 16, 2026 — Theo's balance calculations
 

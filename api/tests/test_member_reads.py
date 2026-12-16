@@ -27,7 +27,7 @@ def reader_fixture():
 
 
 @pytest.mark.parametrize("page", ["expenses", "insights"])
-@pytest.mark.parametrize("change", ["remove", "rejoin", "delete"])
+@pytest.mark.parametrize("change", ["remove", "rejoin", "delete", "unchanged"])
 def test_membership_snapshot(reader, page, change):
     """A read can finish at the old snapshot but cannot mix two group states."""
     client, db = reader
@@ -45,7 +45,8 @@ def test_membership_snapshot(reader, page, change):
         before = bills.copy()
         if db.expenses.find.call_count == 1:
             # A separate writer changes the group after the membership lookup.
-            db.groups.find_one.return_value = {"_id": GROUP, "member_ids": [B]}
+            if change != "unchanged":
+                db.groups.find_one.return_value = {"_id": GROUP, "member_ids": [B]}
             if change == "delete":
                 db.groups.find_one.return_value = None
                 bills.clear()
@@ -63,20 +64,24 @@ def test_membership_snapshot(reader, page, change):
     db.expenses.find.side_effect = read_bills
     path = f"/api/groups/{GROUP}/{page}"
     response = client.get(path)
+    assert db.groups.find_one.call_args.kwargs.get("session") is None
+    if change in ("remove", "delete"):
+        status = 403 if change == "remove" else 404
+        assert response.status_code == status
+        assert set(response.json) == {"error"}
+        assert client.get(path).status_code == status
+        return
     assert response.status_code == 200
     if page == "expenses":
         assert [row["amount_cents"] for row in response.json] == [1000]
     else:
         assert response.json["total_cents"] == 1000
-    if change == "rejoin":
-        fresh = client.get(path)
-        assert fresh.status_code == 200
-        if page == "expenses":
-            assert len(fresh.json) == 2
-        else:
-            assert fresh.json["total_cents"] == 10000
+    fresh = client.get(path)
+    assert fresh.status_code == 200
+    if page == "expenses":
+        assert len(fresh.json) == 2
     else:
-        assert client.get(path).status_code == (404 if change == "delete" else 403)
+        assert fresh.json["total_cents"] == 10000
 
 
 @pytest.mark.parametrize("page", ["expenses", "insights"])

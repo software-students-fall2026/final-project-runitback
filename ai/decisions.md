@@ -383,3 +383,28 @@ skips when the module is absent. Codex also ran it with Linh's code at
 `d76179e` in an isolated copy and checked the API and dashboard with
 dummy session and database data. An intentional $70 pizza and $20 cab
 swap kept the total at $90 and failed the new comparison.
+
+## December 16, 2026 — Theo's isolated repayment checks
+
+Theo approved reserving pending amounts against both parties in the group.
+Checking balances and then inserting separately could let two $20 payments
+claim the same $30. Codex chose a conditional write against one group
+version, with a synchronized test store. Only a known stale version permits
+a retry. After an uncertain write, reload history. A proposed UUID per
+submission lets users make separate equal payments without counting a retry
+twice. Header compatibility and atomic MongoDB writes remain open.
+
+In a cross-check, Codex found that entering a separate $10 receipt could
+silently confirm an existing $10 payment. Under Theo’s safety requirements,
+Codex chose to return `409 request_conflict` for a matching pending payment.
+The recipient must review that payment by ID first. Repeating a saved
+request still returns the original record.
+
+Codex also ran 20 races against a temporary MongoDB test adapter. In each
+race, only one of two $20 submissions against $30 succeeded. The test used
+a conditional update on a single temporary document. The team still needs
+to agree on coordinating writes across real expenses and memberships.
+
+A corrupt reservation could inflate the available amount. Codex added
+checks to return `503 unavailable` before a write if the saved group data is
+invalid. The backend unit tests exercise this with a synchronized test store.

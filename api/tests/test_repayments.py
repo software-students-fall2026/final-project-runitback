@@ -490,3 +490,132 @@ def test_receipt_rechecks_for_new_pending_match(store):
     rows, _ = sender.history()
     assert len(rows) == 1 and rows[0]["status"] == "pending"
     check_dinner(store, 3000, dinner().expenses)
+
+
+@pytest.mark.parametrize("timeout", [True, False])
+@pytest.mark.parametrize("actor", [THEO, BRIAN])
+def test_lost_response(store, timeout, actor):
+    """Reload after a committed write that never returned an acknowledgment."""
+    backend = Mock(wraps=store)
+
+    def lose_reply(*args):
+        assert store.save_if_current(*args)
+        if timeout:
+            raise TimeoutError
+
+    backend.save_if_current.side_effect = lose_reply
+    service = Repayments(backend, DINNER, actor)
+    assert service.create(transfer(), str(uuid4())) == UNAVAILABLE
+    backend.save_if_current.assert_called_once()
+    backend.read.assert_called_once_with(DINNER)
+    rows, status = service.history()
+    assert status == 200 and len(rows) == 1
+    assert rows[0]["status"] == ("pending" if actor == THEO else "confirmed")
+
+
+def test_unavailable_history(store):
+    """Do not write after a failed read."""
+    backend = Mock(wraps=store)
+    backend.read.side_effect = TimeoutError
+    sender = Repayments(backend, DINNER, THEO)
+    assert sender.history() == sender.create(transfer(), str(uuid4())) == UNAVAILABLE
+    backend.save_if_current.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"group_id": OTHER},
+        {"id": OTHER},
+        {"status": "unknown"},
+        {"status": "confirmed"},
+        {"confirmed_at": RECEIVED},
+        {"payer_id": "invalid"},
+        {"recipient_id": THEO},
+        {"actor_id": THEO},
+    ],
+)
+def test_invalid_snapshot(store, change):
+    """Reject inconsistent history before disclosing it or reserving more money."""
+    pending, _ = Repayments(store, DINNER, THEO).create(transfer(), str(uuid4()))
+    store.groups[DINNER].repayments[pending["id"]].update(change)
+    recipient = Repayments(store, DINNER, BRIAN)
+    assert recipient.history() == recipient.confirm(pending["id"]) == UNAVAILABLE
+    assert recipient.create(transfer(1), str(uuid4())) == UNAVAILABLE
+    assert store.attempts == [0]
+
+
+@pytest.mark.parametrize("amount", [-1000, 0, True, 10.5, None, "500"])
+def test_corrupt_reservation_never_increases_limit(store, amount):
+    """Even a caller calculating the limit directly must reject corrupt cents."""
+    sender = Repayments(store, DINNER, THEO)
+    pending, _ = sender.create(transfer(), str(uuid4()))
+    group = store.groups[DINNER]
+    group.repayments[pending["id"]]["amount_cents"] = amount
+    assert sender.create(transfer(3001), str(uuid4())) == UNAVAILABLE
+    assert sender.create(transfer(1), str(uuid4())) == UNAVAILABLE
+    assert Repayments(store, DINNER, BRIAN).confirm(pending["id"]) == UNAVAILABLE
+    with pytest.raises(ValueError):
+        group.available_cents(THEO, BRIAN)
+    assert store.attempts == [0]
+
+
+@pytest.mark.parametrize("bad_id", [None, "", "x" * 24, 10**23])
+def test_invalid_matching_storage_id(store, bad_id):
+    """Even a matching index and row ID must be canonical."""
+    sender = Repayments(store, DINNER, THEO)
+    pending, _ = sender.create(transfer(), str(uuid4()))
+    saved = dict(pending, id=bad_id)
+    store.groups[DINNER] = replace(dinner(), repayments={bad_id: saved})
+    assert sender.history() == sender.create(transfer(1), str(uuid4())) == UNAVAILABLE
+    assert store.attempts == [0]
+
+
+@pytest.mark.parametrize("actor", [MIHIR, BRIAN])
+def test_corrupt_request_owner(store, actor):
+    """Only the sender can own the original request for a pending payment."""
+    key = str(uuid4())
+    sender = Repayments(store, DINNER, THEO)
+    pending, _ = sender.create(transfer(), key)
+    saved = store.groups[DINNER]
+    store.groups[DINNER] = replace(saved, requests={(actor, key): pending["id"]})
+    assert sender.create(transfer(), key) == UNAVAILABLE
+    assert store.attempts == [0]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"group_id": OTHER},
+        {"version": True},
+        {"member_ids": None},
+        {"member_ids": {*MEMBERS, "invalid"}},
+        {"repayments": {PAYMENT: None}},
+        {"requests": None},
+        {"requests": {(THEO, str(uuid4())): PAYMENT}},
+        {"expenses": None},
+        {"expenses": [None]},
+        {"expenses": [{"group_id": DINNER}]},
+        {"expenses": [dict(bill(BRIAN, THEO, 3000), group_id=OTHER)]},
+        {"expenses": [dict(bill(BRIAN, THEO, 3000), amount_cents=3001)]},
+        {"expenses": [bill(BRIAN, "invalid", 3000)]},
+        {
+            "expenses": [
+                dict(
+                    bill(BRIAN, THEO, 3000),
+                    allocations=bill(BRIAN, THEO, 1500)["allocations"] * 2,
+                )
+            ]
+        },
+    ],
+)
+def test_corrupt_group(store, change):
+    """A bad group snapshot is an outage, even if a valid bill covers the amount."""
+    group = dinner()
+    if change.get("expenses"):
+        change = {"expenses": group.expenses + change["expenses"]}
+    store.groups[DINNER] = replace(group, **change)
+    sender = Repayments(store, DINNER, THEO)
+    assert sender.balances() == sender.history() == UNAVAILABLE
+    assert sender.create(transfer(1), str(uuid4())) == UNAVAILABLE
+    assert not store.attempts

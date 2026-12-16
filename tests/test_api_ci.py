@@ -1,8 +1,10 @@
 """Exercise the API image gate without Docker, network access or a database."""
 
+import re
 import subprocess
 import sys
 from io import BytesIO
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -12,6 +14,20 @@ from check_api_http import probe
 HEALTH = (200, {"status": "ok"})
 READY = (200, {"ready": True})
 DOWN = (503, {"ready": False})
+
+
+def test_workflow_gates():
+    """Catch steps that skip failures or add delivery after the image check."""
+    workflow = Path(".github/workflows/api.yml").read_text(encoding="utf-8")
+    assert not re.search(r"\b(?:continue-on-error|if|needs)\s*:", workflow)
+    assert "secrets." not in workflow
+    assert "contents: read" in workflow
+    assert "persist-credentials: false" in workflow
+    assert re.findall(r"uses: (\S+)", workflow) == [
+        "actions/checkout@v4",
+        "actions/setup-python@v5",
+    ]
+    assert workflow.rstrip().endswith("run: sh tests/check_api_image.sh")
 
 
 def test_outage_http():

@@ -3,6 +3,7 @@
 import json
 from copy import deepcopy
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from bson import ObjectId
@@ -79,6 +80,42 @@ def test_pizza_and_cab():
         == settled
     )
     assert expenses == original
+
+
+def test_settlement_preserves_insights():
+    """Check Linh's real spending calculations when both features are present."""
+    insights = pytest.importorskip(
+        "api.insights", reason="Requires Linh's Insights feature (PR #12)"
+    )
+    expenses, pending, confirmed = pizza_and_cab()
+    original = deepcopy(expenses)
+    group_id = ObjectId(GROUP)
+    members = [ObjectId(uid) for uid in MEMBERS]
+    database = {"groups": Mock(), "expenses": Mock(), "repayments": Mock()}
+    database["groups"].find_one.return_value = {"_id": group_id, "member_ids": members}
+    database["expenses"].find.return_value = expenses
+
+    for payments in ([], [pending], [confirmed], [confirmed, confirmed.copy()]):
+        database["repayments"].find.return_value = payments
+        calculate_balances(GROUP, MEMBERS, expenses, payments)
+        summary = insights.detailed_group_insights(
+            database, group_id, members[2], month="2026-12"
+        )
+        assert expenses == original
+        database["repayments"].find.assert_not_called()
+        assert summary["expense_count"] == 2
+        assert summary["total_cents"] == summary["group_spending_cents"] == 9000
+        assert summary["personal_share_cents"] == 3000
+        assert summary["amount_paid_cents"] == 0
+        assert summary["largest_expense"]["description"] == "Pizza"
+        assert summary["paid_by_member"] == [
+            {"user_id": uid, "amount_cents": amount}
+            for uid, amount in zip(MEMBERS, [6000, 3000, 0], strict=True)
+        ]
+        assert summary["spending_over_time"] == [
+            {"period": "2026-12-15", "amount_cents": 6000},
+            {"period": "2026-12-16", "amount_cents": 3000},
+        ]
 
 
 def test_repeated_payment_in_storage_and_json():

@@ -188,3 +188,20 @@ expense routes are enabled until authentication and membership checks exist.
 
 Run `sh tests/check_compose.sh` for the expense lifecycle in a disposable
 MongoDB stack, including a simulated timeout after a successful database write.
+
+## Provisional group and expense access rules
+
+Brian set these working rules pending team review. In MongoDB, group
+`owner_id` is an ObjectId and `member_ids` is an array of ObjectIds including
+the owner. Use current membership on every request. Ownership of a group
+does not grant permission to change another creator's expense.
+
+- Current members can list group history and create bills. The payer and
+  all selected participants must be current members on creation or edit.
+- Only the creator can edit or delete while still a member. If a saved
+  payer or participant is no longer in the group, preserve the entire bill
+  as read-only, including the description. Return 403 `expense_read_only`.
+  Replacing a former participant in the request cannot bypass this check.
+- The group feature must require a zero net balance and no pending
+  repayments involving the departing member as sender or recipient before
+  departure or removal. The expense handlers do not implement group removal.

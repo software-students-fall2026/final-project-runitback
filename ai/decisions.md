@@ -290,3 +290,24 @@ newer edit. Current group access must still be checked before calling the store.
 Exercise the real MongoDB filters in the existing isolated Compose check.
 A simulated lost response after an actual update covers the case that a
 mocked failure before writing cannot demonstrate.
+
+## December 15, 2026 — Brian's provisional access rules
+
+Brian adopted API.md as the working contract while awaiting teammate input.
+These are his provisional decisions. Use ObjectIds for the group owner and
+members. Require current membership on every expense request and creator
+ownership for changes. Keep past bills readable by current members, but
+freeze all changes when the saved payer or a participant is no longer a
+member. This avoids changing a former member's obligations after departure.
+
+Brian assigned the zero-balance and no-pending-repayment checks to group
+departure and removal. This keeps departure policy outside expense math.
+
+The group and expense are separate documents. An edit authorized just
+before a removal can land afterward, even changing a departing member's
+balance after the zero-balance check. For the classroom MVP, defer strict
+coordination while the routes are disabled. Before enabling concurrent
+removal with real users, revisit a design where removal and expense writes
+both conditionally update the same group record inside transactions. That
+would require a transaction-capable deployment and coordination across the
+group and expense features. Reading membership twice cannot guarantee it.

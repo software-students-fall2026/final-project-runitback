@@ -6,6 +6,26 @@ import requests
 from flask import Flask, render_template
 
 
+def _probe(url):
+    """Return the API response, treating transport and JSON failures as unknown."""
+    try:
+        response = requests.get(url, timeout=2, allow_redirects=False)
+        return response.status_code, response.json()
+    except requests.RequestException:
+        return None, None
+
+
+def _database_status(api_url):
+    """Only a matching readiness status and boolean establish database state."""
+    status, body = _probe(f"{api_url}/api/ready")
+    ready = body.get("ready") if isinstance(body, dict) else None
+    if status == 200 and ready is True:
+        return "Ready"
+    if status == 503 and ready is False:
+        return "Unavailable"
+    return "Unknown"
+
+
 def create_app():
     """Create the web application."""
     app = Flask(__name__)
@@ -19,16 +39,9 @@ def create_app():
     @app.get("/")
     def index():
         """Check the API on each page load."""
-        try:
-            response = requests.get(
-                f"{api_url}/api/health", timeout=2, allow_redirects=False
-            )
-            expected = {"status": "ok"}
-            connected = response.status_code == 200 and response.json() == expected
-        except requests.RequestException:
-            connected = False
-
-        return render_template("index.html", connected=connected)
+        connected = _probe(f"{api_url}/api/health") == (200, {"status": "ok"})
+        database = _database_status(api_url) if connected else "Unknown"
+        return render_template("index.html", connected=connected, database=database)
 
     return app
 

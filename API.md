@@ -20,9 +20,10 @@ Each Flask app owns one client. Only the API accesses MongoDB.
 ## Shared rules for feature routes
 
 - All paths below start with `/api`. Use JSON and integer USD cents.
-  Store references as MongoDB ObjectIds. Return 24-character hexadecimal
-  strings and map MongoDB `_id` to JSON `id`. Use UTC timestamps ending in
-  `Z` and `YYYY-MM-DD` for expense dates.
+  Store document IDs and references as BSON ObjectIds. Convert incoming IDs
+  before querying, including group filters for expenses, balances and insights.
+  Return IDs as lowercase 24-character hexadecimal strings and map MongoDB
+  `_id` to JSON `id`. Use UTC timestamps ending in `Z` and `YYYY-MM-DD` for expense dates.
 - For protected routes the web adapter sends the session token in
   `Authorization: Bearer <session_id>`. The API verifies it and derives the
   acting user before checking membership and permissions. A payer can differ
@@ -98,7 +99,8 @@ saved allocations and confirmed payments. Insights use expense dates and
 amounts only. The example shows the balance after one confirmed payment.
 
 Run `python -m pytest tests/test_contracts.py` from the root. These tests
-check example consistency. Each feature owner still needs endpoint tests.
+check the JSON example. Feature integration tests must also verify stored BSON
+types and query the same group's expenses through balances and insights.
 
 ## Expense split inputs
 

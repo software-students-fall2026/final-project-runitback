@@ -164,6 +164,22 @@ without a settings module or extra dependency. Tests check the requested
 health URL with and without an override. A local test on port 5082 verified
 the override independently of Docker.
 
+## December 16, 2026 UTC — Brian's PR #1 safeguards
+
+Brian accepted Mihir's findings and requested three isolated changes.
+
+- An approved fast-forward could go directly to main or master. Check the
+  destination ref before the history and privacy checks. A reviewed commit
+  still needs a pull request to reach either branch.
+- Codex matches command prefixes by position. Cover the team's origin and
+  upstream-tracking argument orders in the project rules and test them with
+  the policy evaluator. Keep the hooks as independent checks because prefixes
+  cannot cover arbitrary arguments. Global settings stay unchanged.
+- A developer-only check missed memory delimiters in messages and tool
+  results. Inspect nested records, retaining the stricter developer check.
+  Matching every mention would also block legitimate test code and review
+  discussion. Keep historical blob screening and human review of each version.
+
 ## December 15, 2026 — Shared contracts and account ownership
 
 Brian and Mihir agreed that Mihir owns authentication end to end, including
@@ -225,6 +241,32 @@ Brian requested a clean installation check. Launching app.py inside its
 directory broke package-qualified imports in a nested feature example.
 Start both modules from the repository root to match Gunicorn and pytest.
 This avoids adding custom search paths to teammate environments.
+
+## December 16, 2026 — Brian's recovery test isolation
+
+Theo found that a separate project name still allowed local overrides to
+redirect writes and cleanup. Brian chose to pin the base file and validate
+the resolved MongoDB target and project volume before startup or cleanup.
+
+## December 16, 2026 — Brian's service networks
+
+Publishing no MongoDB port still let web and MongoDB share a network.
+Brian chose separate frontend and database networks. Only the API joins
+both, keeping database access in one service without a new dependency.
+
+## December 16, 2026 — Brian's reference checks
+
+Katie identified the risk of querying BSON references with strings. Matching
+strings alone allowed a malformed group ID in the shared example. Brian chose
+to check canonical IDs and membership here. The feature branches will test
+actual storage and queries once the writers and readers are available.
+
+## December 16, 2026 — Brian's status page
+
+Katie noted that a live API can report a database outage. Brian kept both
+liveness probes independent and added the existing readiness check to the
+page. Only a confirmed negative readiness response shows Unavailable.
+A failed request or inconsistent response leaves database state Unknown.
 
 ## December 15, 2026 — Brian's expense calculations
 

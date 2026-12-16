@@ -20,7 +20,8 @@ curl -i http://127.0.0.1:5002/api/ready
 Open [RunItBack](http://127.0.0.1:5001/) and expect **Backend API: Connected**.
 Web listens on 8080 inside its container and uses `API_URL=http://api:5002`.
 Only the web and API ports are published to the loopback interface. The
-API uses `mongodb://mongo:27017` on the Compose network. This local setup
+API shares the frontend network with web and uses `mongodb://mongo:27017`
+on a separate internal network shared only with MongoDB. This local setup
 requires no credentials and is intended for development with sample data.
 
 Compose waits for the API process to be healthy. MongoDB may still be
@@ -38,8 +39,11 @@ starting the API. A local Python process cannot use Compose's internal
 
 `GET /api/health` reports process liveness. `GET /api/ready` pings the
 configured database with a 1.5-second client timeout. During an outage
-expect 503 and `{"ready":false}`. The web page can still show Connected
-because it checks the API process. Run `.venv/bin/python -m pytest api/tests/test_ready.py`
+expect 503 and `{"ready":false}`. The page shows **Backend API: Connected**
+and **Database: Unavailable** during that outage. Refresh after recovery
+to see **Database: Ready**. An unreachable API or inconclusive readiness
+response leaves the database status **Unknown**.
+Run `.venv/bin/python -m pytest api/tests/test_ready.py`
 from the root in the combined environment to test failure and recovery.
 
 ## Check web liveness
@@ -85,7 +89,10 @@ both images using temporary sample directories.
 ## Test the Compose stack
 
 With ports 5001 and 5002 free, run `sh tests/check_compose.sh` from the
-root. It starts a separate Compose project, checks the web page, writes a
+root with Python 3 available. The script pins the base Compose file, ignores
+local overrides and checks the database target and project volume before
+starting services or enabling cleanup. It checks the web page and verifies
+that web can reach the API but cannot open MongoDB's port. It writes a
 sample document through the API's PyMongo connection, stops and recreates
 MongoDB, and checks readiness, liveness and persistence. It removes its own
 test containers, volume and local Compose images on exit.
@@ -130,9 +137,10 @@ both modules from the repository root so package imports work as in Docker.
 ## Change the API address
 
 The web app reads `API_URL` at startup and defaults to `http://127.0.0.1:5002`.
-Set it to the API base URL. The web app appends `/api/health` and accepts a
-trailing slash. To try a different port, stop both servers, then run these
-commands from the repository root in their respective terminals.
+Set it to the API base URL. The web app checks `/api/health`, then
+`/api/ready` if connected. A trailing slash is optional. To try a different
+port, stop both servers, then run these commands from the repository root
+in their respective terminals.
 
 - In terminal 1 run `api/.venv/bin/python -m flask --app api.app run --port 5082`
 - In terminal 2 run `API_URL=http://127.0.0.1:5082/ web/.venv/bin/python -m web.app`
@@ -143,8 +151,9 @@ applies only to that command. Use the original startup commands to restore the d
 ## Run the tests
 
 The API needs PyMongo and the web app needs Requests. Install both sets
-in a combined Python 3.12 environment for root discovery. The tests use
-mock responses and need no running services.
+in a combined Python 3.12 environment for root discovery. The tests need no
+running services. Compose configuration tests use the Docker Compose CLI
+without starting containers and skip if Docker is absent.
 
 ```sh
 python3 -m venv .venv

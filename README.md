@@ -39,8 +39,11 @@ starting the API. A local Python process cannot use Compose's internal
 
 `GET /api/health` reports process liveness. `GET /api/ready` pings the
 configured database with a 1.5-second client timeout. During an outage
-expect 503 and `{"ready":false}`. The web page can still show Connected
-because it checks the API process. Run `.venv/bin/python -m pytest api/tests/test_ready.py`
+expect 503 and `{"ready":false}`. The page shows **Backend API: Connected**
+and **Database: Unavailable** during that outage. Refresh after recovery
+to see **Database: Ready**. An unreachable API or inconclusive readiness
+response leaves the database status **Unknown**.
+Run `.venv/bin/python -m pytest api/tests/test_ready.py`
 from the root in the combined environment to test failure and recovery.
 
 ## Check web liveness
@@ -134,9 +137,10 @@ both modules from the repository root so package imports work as in Docker.
 ## Change the API address
 
 The web app reads `API_URL` at startup and defaults to `http://127.0.0.1:5002`.
-Set it to the API base URL. The web app appends `/api/health` and accepts a
-trailing slash. To try a different port, stop both servers, then run these
-commands from the repository root in their respective terminals.
+Set it to the API base URL. The web app checks `/api/health`, then
+`/api/ready` if connected. A trailing slash is optional. To try a different
+port, stop both servers, then run these commands from the repository root
+in their respective terminals.
 
 - In terminal 1 run `api/.venv/bin/python -m flask --app api.app run --port 5082`
 - In terminal 2 run `API_URL=http://127.0.0.1:5082/ web/.venv/bin/python -m web.app`
@@ -147,8 +151,9 @@ applies only to that command. Use the original startup commands to restore the d
 ## Run the tests
 
 The API needs PyMongo and the web app needs Requests. Install both sets
-in a combined Python 3.12 environment for root discovery. The tests use
-mock responses and need no running services.
+in a combined Python 3.12 environment for root discovery. The tests need no
+running services. Compose configuration tests use the Docker Compose CLI
+without starting containers and skip if Docker is absent.
 
 ```sh
 python3 -m venv .venv

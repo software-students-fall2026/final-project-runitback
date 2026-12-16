@@ -244,3 +244,10 @@ Katie identified the risk of querying BSON references with strings. Matching
 strings alone allowed a malformed group ID in the shared example. Brian chose
 to check canonical IDs and membership here. The feature branches will test
 actual storage and queries once the writers and readers are available.
+
+## December 16, 2026 — Brian's status page
+
+Katie noted that a live API can report a database outage. Brian kept both
+liveness probes independent and added the existing readiness check to the
+page. Only a confirmed negative readiness response shows Unavailable.
+A failed request or inconsistent response leaves database state Unknown.

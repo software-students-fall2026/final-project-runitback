@@ -52,8 +52,14 @@ wait_ready() {
     exit 1
 }
 
+check_page() {
+    page=$(curl -fsS --max-time 6 http://127.0.0.1:5001/)
+    echo "$page" | grep -q 'Backend API: Connected'
+    echo "$page" | grep -q "Database: $1"
+}
+
 wait_ready
-curl -fsS http://127.0.0.1:5001/ | grep -q 'Backend API: Connected'
+check_page Ready
 # Readiness proves the API can reach MongoDB. Check the same address from web.
 mongo_ip=$(compose exec -T api python -c 'import socket; print(socket.gethostbyname("mongo"))')
 compose exec -T web python - "$mongo_ip" <<'PYTHON'
@@ -83,8 +89,10 @@ PYTHON
 compose stop mongo
 test "$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' "$api/ready")" = 503
 curl -fsS "$api/health" | grep -q '"status":"ok"'
+check_page Unavailable
 compose up -d --force-recreate mongo
 wait_ready
+check_page Ready
 compose exec -T api python - <<'PYTHON'
 from api.app import create_app
 

@@ -28,3 +28,9 @@ python -m coverage run --source=web --omit='*/tests/*' -m pytest web
 python -m coverage report --fail-under=80
 python -m coverage report --include='web/auth.py' --fail-under=90
 ```
+
+## December 15 follow-up
+
+The [final defensive reviewer](../transcripts/mihirgan06/codex/01a27ce8-b213-75f3-9fd7-485fd24dbc42--feat-mihir-auth.jsonl) used the same gpt-6.3-astra CLI settings. Its assignment was to critique authentication failures, invitation handling, deployment safety and test gaps from a supplied snapshot. All five independent CLI transcripts show the read-only sandbox, the expected model and zero tool calls. This verification does not establish a repository-wide restriction for the parent or teammates.
+
+To reproduce a review, start in the trusted repository with the official hooks approved. Run `codex exec` with the flags above and a final `-` argument. Supply the review brief and selected web source, templates, tests, Dockerfile and web workflow on standard input. Exclude credentials and unrelated files. The reviewer returns text only. Verify the new official transcript and metadata before relying on the result.

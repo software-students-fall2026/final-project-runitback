@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "first_saved": "2026-12-16T11:23:14+00:00",
+  "branches": [
+    "codex/theo-integration"
+  ],
+  "tool": "codex",
+  "session_id": "01a27d87-c1cb-7ca1-bd5f-541bf3cedf46",
+  "git_user_name": "theoegoldstine",
+  "git_user_email": "theogoldstine1@gmail.com",
+  "repository_url": "https://github.com/software-students-fall2026/final-project-runitback.git",
+  "last_saved": "2026-12-16T12:21:20+00:00",
+  "last_event": "Stop",
+  "source_file": "rollout-2026-12-16T03-58-59-01a27d87-c1cb-7ca1-bd5f-541bf3cedf46_01a27e4a-7a03-7192-975c-e5f668398a64.jsonl",
+  "source_sha256": "c5ff0e2eeb4e38a1fdd45417be22aebae937e804423c51fbc211c322e46cc56e",
+  "copy": {
+    "records": 5841,
+    "skipped": 0,
+    "shortened": 629,
+    "redacted": 31,
+    "unreadable": 0,
+    "limits": [
+      4000,
+      1500
+    ]
+  },
+  "saves": 14
+}

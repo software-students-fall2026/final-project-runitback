@@ -90,9 +90,9 @@ default to `mongodb://127.0.0.1:27017` and `runitback`. Set overrides before
 starting the API. A local Python process cannot use Compose's internal
 `mongo` hostname. For expense and repayment transactions use Compose or another replica set.
 
-`GET /api/health` reports process liveness. `GET /api/ready` pings the
-configured database with a 1.5-second client timeout. During an outage
-expect 503 and `{"ready":false}`. The page shows **Backend API: Connected**
+`GET /api/health` reports process liveness. `GET /api/ready` makes a snapshot
+read from the configured database with a 1.5-second client timeout. During an
+outage, or with a standalone MongoDB that cannot serve snapshots, expect 503 and `{"ready":false}`. The page shows **Backend API: Connected**
 and **Database: Unavailable** during that outage. Refresh after recovery
 to see **Database: Ready**. An unreachable API or inconclusive readiness
 response leaves the database status **Unknown**.

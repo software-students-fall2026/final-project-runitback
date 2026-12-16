@@ -63,9 +63,14 @@ def create_app(*, register_expenses=True):
 
     @app.get("/api/ready")
     def ready():
-        """Check MongoDB connectivity without exposing connection details."""
+        """Require the snapshot reads that expenses and Insights depend on.
+
+        A standalone server answers a ping but rejects these, so a ping alone
+        would report a database that cannot record expenses as ready.
+        """
         try:
-            database.command("ping")
+            with client.start_session(snapshot=True) as session:
+                database.groups.find_one({}, {"_id": 1}, session=session)
         except PyMongoError:
             return {"ready": False}, 503, {"Cache-Control": "no-store"}
         return {"ready": True}, 200, {"Cache-Control": "no-store"}

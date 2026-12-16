@@ -69,6 +69,7 @@ def serialize_expense(document):
     """Expose only public fields, using the allocations saved with the bill."""
     result = {
         "id": str(document["_id"]),
+        "version": document["version"],
         "group_id": str(document["group_id"]),
         "creator_id": str(document["creator_id"]),
         "description": document["description"],

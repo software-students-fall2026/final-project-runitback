@@ -265,3 +265,9 @@ instead of exposing every field in a MongoDB document. Preserve stored
 allocations on reads so a future rounding change cannot alter past balances.
 Convert audit times to UTC while keeping the expense date unchanged for
 monthly reports.
+
+## December 15, 2026 — Brian's expense persistence
+
+Brian chose an integer version starting at one. A version can be compared
+exactly without relying on timestamp precision. Store all allocations with
+the expense so the amount and shares can change together.

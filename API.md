@@ -156,3 +156,9 @@ strings. Use the saved allocations when reading an expense.
 The dinner example shows the public expense fields without audit timestamps.
 When present, `created_at` and `updated_at` are UTC timestamps ending in
 `Z`. The separate `expense_date` stays a calendar date for insights.
+
+## Expense persistence
+
+New expenses start at `version: 1`. The server sets the group, creator,
+creation time and version. The input excludes these fields. Stored payer,
+participant and allocation references are ObjectIds.

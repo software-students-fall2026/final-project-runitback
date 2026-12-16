@@ -231,3 +231,9 @@ This avoids adding custom search paths to teammate environments.
 Theo found that a separate project name still allowed local overrides to
 redirect writes and cleanup. Brian chose to pin the base file and validate
 the resolved MongoDB target and project volume before startup or cleanup.
+
+## December 16, 2026 — Brian's service networks
+
+Publishing no MongoDB port still let web and MongoDB share a network.
+Brian chose separate frontend and database networks. Only the API joins
+both, keeping database access in one service without a new dependency.

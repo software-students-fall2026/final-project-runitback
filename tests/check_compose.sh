@@ -54,6 +54,25 @@ wait_ready() {
 
 wait_ready
 curl -fsS http://127.0.0.1:5001/ | grep -q 'Backend API: Connected'
+# Readiness proves the API can reach MongoDB. Check the same address from web.
+mongo_ip=$(compose exec -T api python -c 'import socket; print(socket.gethostbyname("mongo"))')
+compose exec -T web python - "$mongo_ip" <<'PYTHON'
+import socket
+import sys
+from ipaddress import IPv4Address
+
+address = str(IPv4Address(sys.argv[1]))
+with socket.create_connection(("api", 5002), timeout=3):
+    pass
+try:
+    connection = socket.create_connection((address, 27017), timeout=3)
+except OSError:
+    print("Web can reach the API but cannot connect directly to MongoDB")
+else:
+    connection.close()
+    sys.exit("Web unexpectedly reached the MongoDB port")
+PYTHON
+
 compose exec -T api python - <<'PYTHON'
 from api.app import create_app
 

@@ -1,5 +1,6 @@
 """Check Compose configuration without starting containers or touching volumes."""
 
+import json
 import os
 import shutil
 import subprocess
@@ -75,3 +76,30 @@ def test_unsafe_configuration(tmp_path, before, after):
     assert result.returncode != 0
     assert result.stdout == ""
     assert "Unsafe" in result.stderr
+
+
+def test_service_networks():
+    """Only the API bridges the two networks. MongoDB has no host port."""
+    output = subprocess.check_output(
+        [
+            "docker",
+            "compose",
+            "--env-file",
+            os.devnull,
+            "-f",
+            "docker-compose.yml",
+            "config",
+            "--format",
+            "json",
+        ],
+        cwd=ROOT,
+        text=True,
+    )
+    services = json.loads(output)["services"]
+    web, api, mongo = (
+        set(services[name]["networks"]) for name in ("web", "api", "mongo")
+    )
+    assert web & api
+    assert api & mongo
+    assert not web & mongo
+    assert not services["mongo"].get("ports")

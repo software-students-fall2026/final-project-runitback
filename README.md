@@ -20,7 +20,8 @@ curl -i http://127.0.0.1:5002/api/ready
 Open [RunItBack](http://127.0.0.1:5001/) and expect **Backend API: Connected**.
 Web listens on 8080 inside its container and uses `API_URL=http://api:5002`.
 Only the web and API ports are published to the loopback interface. The
-API uses `mongodb://mongo:27017` on the Compose network. This local setup
+API shares the frontend network with web and uses `mongodb://mongo:27017`
+on a separate internal network shared only with MongoDB. This local setup
 requires no credentials and is intended for development with sample data.
 
 Compose waits for the API process to be healthy. MongoDB may still be
@@ -87,7 +88,8 @@ both images using temporary sample directories.
 With ports 5001 and 5002 free, run `sh tests/check_compose.sh` from the
 root with Python 3 available. The script pins the base Compose file, ignores
 local overrides and checks the database target and project volume before
-starting services or enabling cleanup. It checks the web page, writes a
+starting services or enabling cleanup. It checks the web page and verifies
+that web can reach the API but cannot open MongoDB's port. It writes a
 sample document through the API's PyMongo connection, stops and recreates
 MongoDB, and checks readiness, liveness and persistence. It removes its own
 test containers, volume and local Compose images on exit.

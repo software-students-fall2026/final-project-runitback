@@ -1,0 +1,8 @@
+{% if group and group.id and group_navigation %}
+<nav class="group-links" aria-label="{{ group.name }}">
+  {% if request.endpoint != "group_pages.groups" %}<a href="{{ url_for('group_pages.groups') }}">Groups</a>{% endif %}
+  <a href="{{ url_for('expense_pages.history', group_id=group.id) }}">Expenses</a>
+  <a href="{{ url_for('balance_pages.balances', group_id=group.id) }}">Balances</a>
+  <a href="{{ url_for('group_pages.insights', group_id=group.id) }}">Insights</a>
+</nav>
+{% endif %}

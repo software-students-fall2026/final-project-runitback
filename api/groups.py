@@ -61,6 +61,7 @@ def _insert(groups, name, owner_id):
             "owner_id": owner_id,
             "member_ids": [owner_id],
             "invite_code": new_code(),
+            "ledger_version": 0,
             "created_at": now.replace(microsecond=now.microsecond // 1000 * 1000),
         }
         try:
@@ -136,12 +137,13 @@ def create_group_blueprint(require_session):
         if code is None:
             return {"error": "invalid_invite"}, 400
         database = current_app.extensions["mongo"]
-        # $addToSet makes joining twice, or at the same time as others, safe.
+        # One atomic write makes joining twice, or alongside others, safe. The
+        # new version makes expense and payment writes recheck the membership.
         group = database["groups"].find_one_and_update(
-            {"invite_code": code},
-            {"$addToSet": {"member_ids": actor}},
+            {"invite_code": code, "member_ids": {"$ne": actor}},
+            {"$push": {"member_ids": actor}, "$inc": {"ledger_version": 1}},
             return_document=ReturnDocument.AFTER,
-        )
+        ) or database["groups"].find_one({"invite_code": code, "member_ids": actor})
         if group is None:
             return {"error": "invite_not_found"}, 404
         return _serialize(database, [group])[0]

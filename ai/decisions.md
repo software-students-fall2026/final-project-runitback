@@ -251,3 +251,203 @@ Katie noted that a live API can report a database outage. Brian kept both
 liveness probes independent and added the existing readiness check to the
 page. Only a confirmed negative readiness response shows Unavailable.
 A failed request or inconsistent response leaves database state Unknown.
+## December 15, 2026 — Brian's expense calculations
+
+Brian chose positive integer cents and unique participant IDs. Rejecting
+duplicates before building a lookup prevents a repeated selection from
+quietly disappearing. Group membership belongs to the calling feature.
+
+An equal split can leave cents undistributed. Brian chose ascending user ID
+over selection order so two people entering the same bill get the same result.
+
+Brian chose exact amounts in cents keyed by user ID. Matching keys against
+the selection prevents a reordered list from assigning someone else's amount.
+A mismatched total is rejected instead of silently changing a share.
+
+Brian chose 10,000 integer basis points for 100%. Independent rounding can
+lose cents. Integer division keeps the remainder for each user, so the largest
+fractions receive the extra cents and only ties depend on user ID.
+
+Brian chose positive integer weights for shares. Using their sum directly
+avoids rounding them to percentages before allocating cents. Exclude a person
+by leaving their ID out of the selection.
+
+Brian requested an edit check using the shared dinner. Recalculating from
+the current inputs avoids carrying a prior rounding decision into the next
+allocation. Tests keep the original request and allocations for comparison.
+
+## December 15, 2026 — Brian's expense input validation
+
+Brian chose to validate the full input separately from rendering a saved
+expense. The validator calls the existing calculator so clients cannot
+supply allocations or introduce different rounding rules. Check payer IDs
+with the same rule as participants. A payer may cover other people without
+owing a share. Session validation belongs to Mihir's helper. Confirm Yash's
+group fields before implementing membership checks.
+
+Brian requested separate serialization. Return only documented fields
+instead of exposing every field in a MongoDB document. Preserve stored
+allocations on reads so a future rounding change cannot alter past balances.
+Convert audit times to UTC while keeping the expense date unchanged for
+monthly reports.
+
+## December 15, 2026 — Brian's expense persistence
+
+Brian chose an integer version starting at one. A version can be compared
+exactly without relying on timestamp precision. Store all allocations with
+the expense so the amount and shares can change together.
+
+Brian limited the no-retry rule to expense application code. A timeout can
+hide a successful write. Require a reload and leave the shared PyMongo
+client unchanged so the other features keep their existing behavior.
+
+Read history by group ID. Filtering allocations by current membership would
+change past debts when somebody leaves. The read-only history and departure
+rules await team agreement.
+
+Brian chose one conditional update. Include creator, group and expected
+version in the write filter because another edit can land after the read.
+Keep existing allocations for unchanged split inputs, including older ties.
+
+Brian extended the same check to deletion so a stale page cannot erase a
+newer edit. Current group access must still be checked before calling the store.
+
+Exercise the real MongoDB filters in the existing isolated Compose check.
+A simulated lost response after an actual update covers the case that a
+mocked failure before writing cannot demonstrate.
+
+## December 15, 2026 — Brian's provisional access rules
+
+Brian adopted API.md as the working contract while awaiting teammate input.
+These are his provisional decisions. Use ObjectIds for the group owner and
+members. Require current membership on every expense request and creator
+ownership for changes. Keep past bills readable by current members, but
+freeze all changes when the saved payer or a participant is no longer a
+member. This avoids changing a former member's obligations after departure.
+
+Brian assigned the zero-balance and no-pending-repayment checks to group
+departure and removal. This keeps departure policy outside expense math.
+
+The group and expense are separate documents. An edit authorized just
+before a removal can land afterward, even changing a departing member's
+balance after the zero-balance check. For the classroom MVP, defer strict
+coordination while the routes are disabled. Before enabling concurrent
+removal with real users, revisit a design where removal and expense writes
+both conditionally update the same group record inside transactions. That
+would require a transaction-capable deployment and coordination across the
+group and expense features. Reading membership twice cannot guarantee it.
+
+PR #7 still checks the session inside the account route. Brian chose to
+test the expense blueprint with an injected validator and leave production
+registration disabled until Mihir's shared validator is available. This
+avoids a second implementation of bearer tokens and session expiry.
+
+Brian authorized independent balance calculations while the shared session
+helper is pending. Use each saved allocation and confirmed repayment once,
+without rerunning split logic or maintaining stored totals. Group access,
+payment confirmation and departure decisions remain separate.
+
+## December 16, 2026 — Brian's split calculator regression review
+
+An independent review exposed two gaps despite full statement coverage.
+The invalid-input tests called `validate_expense` directly, so removing
+its call from `calculate_split` left all 46 split tests green. Brian
+approved testing invalid amounts, invalid IDs and duplicate participants
+through the same public calculator that expense requests use.
+
+Python considers 334.0 equal to 334. Comparing totals and allocations by
+ID therefore missed float results in ordinary equal and exact splits.
+The large-number test caught some precision loss, but could not establish
+the result type. The shared allocation check now requires integer cents
+for every row, including zero shares, and excludes booleans.
+
+In isolated copies, skipping validation now fails 14 tests. Returning floats
+in just one mode fails two tests for equal splits and one each for exact,
+percentage and weighted splits. All 46 pass with the unchanged calculator.
+
+## December 16, 2026 — Theo's balance calculations
+
+Theo approved a calculator and tests using saved allocations and confirmed
+repayments. Codex found Brian's calculator in PR #10 and extended it on
+`codex/theo-balances`. Starting from PR #6 would have duplicated that work.
+The branch also uses the updated Git rules, hooks and related tests from
+PR #1 at `3543a9d`. The older rules missed some Git option orders.
+
+In the pizza and cab example, counting the same confirmed payment twice
+made Brian owe $30 after everyone had settled. Codex used the saved repayment
+ID to recognize a repeat across MongoDB and JSON. Matching by amount and
+participants would discard legitimate separate payments. Conflicting copies
+of one ID raise an error.
+
+The calculator rejects mixed groups and ignores pending payments. The future
+confirmation endpoint still needs to enforce recipient authorization and
+persist a single confirmation even if a request is retried.
+
+## December 16, 2026 — Theo requires confirmed repayment IDs
+
+Theo chose to reject confirmed repayments without a valid ID to protect
+users from incorrect balances. The first version counted each ID-less row
+separately for compatibility with mock data. That made a repeated row
+indistinguishable from a second real payment. The calculator now requires
+a MongoDB ObjectId or its 24-character hexadecimal representation. If a
+record contains both `_id` and `id`, they must identify the same payment.
+An invalid confirmation stops the calculation instead of returning a
+partial balance. Pending payments still have no effect.
+
+## December 16, 2026 — Theo checks individual expenses and Insights
+
+Theo pointed out that a $90 total could hide changes to both expenses.
+He asked to call Linh's Insights feature. The balance test now compares
+both saved bills and their allocations with a deep copy. A separate test
+calls Linh's detailed calculation before payment, while pending, after
+confirmation and on a repeat. This checks what the group sees without
+duplicating the spending calculation in the test.
+
+The Insights module is still on a separate branch. The integration test
+skips when the module is absent. Codex also ran it with Linh's code at
+`d76179e` in an isolated copy and checked the API and dashboard with
+dummy session and database data. An intentional $70 pizza and $20 cab
+swap kept the total at $90 and failed the new comparison.
+
+## December 16, 2026 — Theo integrates the existing account and group flows
+
+Theo requested full local integration without adding new product features.
+The integration checkout combines the earlier balances, repayment, frontend
+and API CI work with Brian’s expense code at c5769b1, Mihir’s account API at
+a801325 and web authentication at 615a300, and Linh’s Insights at 638b5a3.
+The application factories now attach the protected routes. A separate status
+page preserves the previous connectivity check. Deleted bills can retain a
+submission key without an amount. The Insights query now excludes those rows.
+
+No groups branch was published at integration time. Theo approved using
+existing registered accounts in a seeded group instead of duplicating group
+management. Only the API reads the database. The web host loads the current
+group over HTTP and uses the same session checks on the three group pages.
+
+## December 16, 2026 — Theo approves transactional writes in local Compose
+
+Separate standalone writes left a race between expense changes and repayment
+reservations. Theo approved a local single-node replica set with a fresh
+volume. All financial mutations update a shared group version within their
+transaction. This avoids a process-local lock that would miss another worker.
+Pending entries reserve both credit and debt. A conflicting expense edit
+or deletion rolls back. An unknown commit outcome requires checking history.
+
+A new database exposed a conflict when the first expense index was created
+after a transactional group update. The store now prepares the index before
+the first transactional command. The race test synchronizes each request
+once so a retry does not wait for an already completed participant.
+
+## December 16, 2026 — Theo’s integration preview
+
+Theo requested a local review before committing the integration. No branch
+contained all the feature work. Codex compared the published branches in a
+separate checkout and prepared a separate patch for the changes needed to
+connect them. Applying the whole checkout over the team branch could replace
+a teammate’s newer work. Recheck the shared base before applying the patches.
+
+The Undo marker retains the submission key to stop late retries. Checking
+only for an explicit false flag would hide older active bills. The local
+Insights fix therefore excludes only records marked deleted. Keep it separate
+so it can be dropped if Linh supplies the fix. The separate expense and
+settlement checks run on disposable data after the Compose recovery check.

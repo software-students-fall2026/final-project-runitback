@@ -1,48 +1,38 @@
 """Group pages and invitations with a controlled login and API."""
 
 import json
-from functools import wraps
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest
 import requests
-from flask import redirect, session
 
 from web.app import create_app
-from web.group_pages import create_group_pages
+from web.auth import AccountService
 
 DINNER = json.loads(
     (Path(__file__).parents[2] / "tests/dinner.json").read_text(encoding="utf-8")
 )
 CODE = "ABCDEFGH23"
+FORM = {"csrf_token": "form"}
 GROUP = {**DINNER["group"], "members": DINNER["users"], "invite_code": CODE}
-
-
-def login_required(view):
-    """Test-only substitute for the account decorator."""
-
-    @wraps(view)
-    def protected(*args, **kwargs):
-        return view(*args, **kwargs) if session.get("user_id") else redirect("/login")
-
-    return protected
 
 
 @pytest.fixture(name="client")
 def client_fixture():
-    """Register the pages only on this test app."""
-    app = create_app()
-    app.secret_key = "test-only"
-    app.register_blueprint(create_group_pages(login_required))
+    """Use the real app and login check with a controlled account service."""
+    accounts = Mock(spec=AccountService)
+    accounts.valid_session.return_value = True
+    app = create_app(accounts, secret_key="groups-test")
+    app.config["SESSION_COOKIE_SECURE"] = False
     return app.test_client()
 
 
 @pytest.fixture(name="api")
 def api_fixture():
     """Replace the HTTP call to the API."""
-    with patch("web.group_client.requests.request") as call:
-        yield call
+    with patch("web.group_client.requests.Session") as http:
+        yield http.return_value.__enter__.return_value.request
 
 
 def reply(status, body):
@@ -80,7 +70,7 @@ def test_create(client, api):
     """Redirect after success so that a reload doesn't create another group."""
     sign_in(client)
     api.return_value = reply(201, GROUP)
-    response = client.post("/groups", data={"name": "Dinner"})
+    response = client.post("/groups", data={**FORM, "name": "Dinner"})
     assert (response.status_code, response.location) == (303, "/groups")
     assert api.call_args.args[0] == "POST"
     assert api.call_args.kwargs["json"] == {"name": "Dinner"}
@@ -90,18 +80,19 @@ def test_create_failures(client, api):
     """Keep the typed name and distinguish bad input from an unknown outcome."""
     sign_in(client)
     api.side_effect = [reply(400, {"error": "invalid_name"}), reply(200, [])]
-    response = client.post("/groups", data={"name": "Too long"})
+    response = client.post("/groups", data={**FORM, "name": "Too long"})
     assert response.status_code == 400 and "1–60" in response.text
     assert 'value="Too long"' in response.text
     api.side_effect = requests.Timeout
-    response = client.post("/groups", data={"name": "Trip"})
+    response = client.post("/groups", data={**FORM, "name": "Trip"})
     assert response.status_code == 503 and "Couldn’t confirm" in response.text
 
 
 def test_outage_is_not_an_empty_list(client, api):
     """Never tell a member they have no groups when the API failed."""
     sign_in(client)
-    for failure in (requests.ConnectionError, [reply(500, {})]):
+    malformed = [reply(200, body) for body in (None, {}, [None], [{"id": "x"}])]
+    for failure in (requests.ConnectionError, [reply(500, {})], *zip(malformed)):
         api.side_effect = failure
         response = client.get("/groups")
         assert response.status_code == 503
@@ -118,7 +109,7 @@ def test_invite_survives_signup(client, api, path):
     assert CODE in page.text and "Join group" in page.text
     api.assert_not_called()
     api.return_value = reply(200, GROUP)
-    joined = client.post("/invite/resume")
+    joined = client.post("/invite/resume", data=FORM)
     assert (joined.status_code, joined.location) == (303, "/groups")
     assert api.call_args.kwargs["json"] == {"invite_code": CODE}
     assert pending(client) is None
@@ -134,10 +125,10 @@ def test_join_failures(client, api):
     """Keep the invite through an outage and drop it when nothing matches."""
     sign_in(client, pending_invite=CODE)
     api.side_effect = requests.Timeout
-    assert client.post("/invite/resume").status_code == 503
+    assert client.post("/invite/resume", data=FORM).status_code == 503
     assert pending(client) == CODE
     api.side_effect = [reply(404, {"error": "invite_not_found"})]
-    response = client.post("/invite/resume")
+    response = client.post("/invite/resume", data=FORM)
     assert response.status_code == 404 and "No group uses" in response.text
     assert pending(client) is None
     assert client.get("/invite/resume").location == "/invite"
@@ -155,13 +146,15 @@ def test_invalid_invite(client):
 
 def test_sign_in_required(client, api):
     """Signed-out visitors and revoked sessions go to login."""
+    with client.session_transaction() as state:
+        state["csrf_token"] = "form"
     for path in ("/groups", "/invite/resume"):
         assert client.get(path).location == "/login"
-        assert client.post(path).location == "/login"
+        assert client.post(path, data=FORM).location == "/login"
     api.assert_not_called()
     sign_in(client, pending_invite=CODE)
     api.return_value = reply(401, {"error": "invalid_session"})
     assert client.get("/groups").location == "/login"
     for path in ("/groups", "/invite/resume"):
-        assert client.post(path).location == "/login"
+        assert client.post(path, data=FORM).location == "/login"
     assert pending(client) == CODE

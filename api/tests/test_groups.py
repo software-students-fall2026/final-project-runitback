@@ -12,7 +12,7 @@ from flask import abort, make_response, request
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from api.app import create_app
-from api.groups import CODE_ALPHABET, CODE_LENGTH, create_group_blueprint
+from api.groups import CODE_ALPHABET, CODE_LENGTH
 
 DINNER = json.loads(
     (Path(__file__).parents[2] / "tests/dinner.json").read_text(encoding="utf-8")
@@ -39,19 +39,32 @@ class Groups:
         """Match ObjectIds exactly, so a string ID would find nothing."""
         found = [row for row in self.rows if query["member_ids"] in row["member_ids"]]
         cursor = Mock()
-        cursor.sort = lambda key, order: sorted(
+        cursor.sort.side_effect = lambda key, order: sorted(
             found, key=lambda row: row[key], reverse=order == -1
         )
         return cursor
 
     def find_one_and_update(self, query, update, return_document):
-        """Add a member once and return the updated row."""
+        """Add someone who is not a member yet and return the updated row."""
         assert return_document is True
+        actor = query["member_ids"]["$ne"]
+        assert update["$push"] == {"member_ids": actor}
         for row in self.rows:
             if row["invite_code"] == query["invite_code"]:
-                member = update["$addToSet"]["member_ids"]
-                if member not in row["member_ids"]:
-                    row["member_ids"].append(member)
+                if actor in row["member_ids"]:
+                    return None
+                row["member_ids"].append(actor)
+                row["ledger_version"] += update["$inc"]["ledger_version"]
+                return row
+        return None
+
+    def find_one(self, query):
+        """Return a group that the actor already belongs to."""
+        for row in self.rows:
+            if (
+                row["invite_code"] == query["invite_code"]
+                and query["member_ids"] in row["member_ids"]
+            ):
                 return row
         return None
 
@@ -68,7 +81,7 @@ def require_session():
 def database_fixture():
     """Provide sample users and an empty group collection."""
     users = Mock()
-    users.find = lambda query, _fields: [
+    users.find.side_effect = lambda query, _fields: [
         {"_id": key, "username": name}
         for name, key in USERS.items()
         if key in query["_id"]["$in"]
@@ -79,10 +92,11 @@ def database_fixture():
 @pytest.fixture(name="call")
 def call_fixture(database):
     """Send a request as one of the sample users."""
-    with patch("api.app.MongoClient"):
+    with patch("api.app.MongoClient"), patch(
+        "api.app.require_session", require_session
+    ):
         app = create_app()
     app.extensions["mongo"] = database
-    app.register_blueprint(create_group_blueprint(require_session))
     client = app.test_client()
 
     def call(user, method, path="", **kwargs):
@@ -132,6 +146,8 @@ def test_join(call, database):
     call("cam", "POST", "/join", json={"invite_code": code})
     assert database["groups"].rows[0]["member_ids"] == [ALEX, BEA, CAM]
     assert database["groups"].rows[0]["owner_id"] == ALEX
+    # Only the two new memberships make financial writes recheck the group.
+    assert database["groups"].rows[0]["ledger_version"] == 2
     assert len(call("bea", "GET").json) == 1
 
 

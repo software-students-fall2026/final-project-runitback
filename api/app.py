@@ -6,8 +6,17 @@ from flask import Flask
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
+from api.accounts import accounts, require_session
+from api.expense_routes import create_expense_blueprint
+from api.expense_store import ExpenseWriteError
+from api.group_access import group_access, require_member
+from api.groups import create_group_blueprint
+from api.ledger import expense_transaction
+from api.repayment_routes import create_repayment_blueprint
+from api.repayment_store import MongoRepaymentStore
 
-def create_app():
+
+def create_app(*, register_expenses=True):
     """Create the API and share one lazy MongoDB client per application."""
     app = Flask(__name__)
     client = MongoClient(
@@ -17,6 +26,33 @@ def create_app():
     )
     database = client[os.getenv("MONGO_DBNAME", "runitback")]
     app.extensions["mongo"] = database
+
+    app.register_blueprint(accounts)
+    app.register_blueprint(create_group_blueprint(require_session))
+    app.register_blueprint(group_access)
+    if register_expenses:
+        app.register_blueprint(
+            create_expense_blueprint(require_session, expense_transaction)
+        )
+    app.register_blueprint(
+        create_repayment_blueprint(
+            require_session, require_member, MongoRepaymentStore(database)
+        )
+    )
+
+    @app.after_request
+    def prevent_caching(response):
+        response.cache_control.no_store = True
+        return response
+
+    @app.errorhandler(PyMongoError)
+    def unavailable(_error):
+        return {"error": "unavailable"}, 503
+
+    @app.errorhandler(ExpenseWriteError)
+    def expense_write_error(error):
+        """Report conflicts and uncertain writes without database details."""
+        return {"error": str(error)}, error.status
 
     @app.get("/api/health")
     def health():

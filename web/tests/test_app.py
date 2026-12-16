@@ -20,7 +20,7 @@ def api_response(status, body):
 @pytest.fixture(name="client")
 def client_fixture():
     """Use Flask's in-process web client."""
-    return create_app().test_client()
+    return create_app(secret_key="status-test").test_client()
 
 
 @pytest.mark.parametrize(
@@ -38,12 +38,12 @@ def test_connected(get, monkeypatch, base_url, expected_url):
         monkeypatch.delenv("API_URL", raising=False)
     else:
         monkeypatch.setenv("API_URL", base_url)
-    client = create_app().test_client()
+    client = create_app(secret_key="status-test").test_client()
     get.side_effect = [
         api_response(200, b'{"status":"ok"}'),
         api_response(200, b'{"ready":true}'),
     ]
-    response = client.get("/")
+    response = client.get("/status")
     assert response.status_code == 200
     assert b"Backend API: Connected" in response.data
     assert b"Database: Ready" in response.data
@@ -60,7 +60,7 @@ def test_connected(get, monkeypatch, base_url, expected_url):
 def test_unreachable(get, client, error):
     """Connection failures leave the page usable."""
     get.side_effect = error
-    response = client.get("/")
+    response = client.get("/status")
     assert response.status_code == 200
     assert b"Backend API: Unavailable" in response.data
     assert b"Database: Unknown" in response.data
@@ -75,7 +75,7 @@ def test_unreachable(get, client, error):
 def test_unexpected_response(get, client, status, body):
     """Only a successful response with the expected JSON is healthy."""
     get.return_value = api_response(status, body)
-    page = client.get("/").data
+    page = client.get("/status").data
     assert b"Backend API: Unavailable" in page
     assert b"Database: Unknown" in page
     get.assert_called_once()
@@ -90,10 +90,10 @@ def test_database_recovery(get, client):
         api_response(200, b'{"status":"ok"}'),
         api_response(200, b'{"ready":true}'),
     ]
-    outage = client.get("/").data
+    outage = client.get("/status").data
     assert b"Backend API: Connected" in outage
     assert b"Database: Unavailable" in outage
-    assert b"Database: Ready" in client.get("/").data
+    assert b"Database: Ready" in client.get("/status").data
 
 
 @pytest.mark.parametrize(
@@ -112,7 +112,7 @@ def test_database_recovery(get, client):
 def test_uncertain_readiness(get, client, result):
     """A missing or inconsistent signal cannot establish database state."""
     get.side_effect = [api_response(200, b'{"status":"ok"}'), result]
-    page = client.get("/").data
+    page = client.get("/status").data
     assert b"Backend API: Connected" in page
     assert b"Database: Unknown" in page
 

@@ -45,7 +45,7 @@ def test_ignore_overrides(tmp_path, override):
     shutil.copy(ROOT / "docker-compose.yml", tmp_path)
     (tmp_path / override).write_text(
         "services:\n  api:\n    environment:\n      MONGO_URI: mongodb://other.invalid:27017\n"
-        "volumes:\n  mongo-data:\n    name: unrelated-data\n",
+        "volumes:\n  mongo-rs-data:\n    name: unrelated-data\n",
         encoding="utf-8",
     )
     env = os.environ.copy()
@@ -61,8 +61,8 @@ def test_ignore_overrides(tmp_path, override):
     "before, after",
     [
         ("mongodb://mongo:27017", "mongodb://other.invalid:27017"),
-        ("mongo-data:\n", "mongo-data:\n    name: unrelated-data\n"),
-        ("mongo-data:/data/db", "./local:/data/db"),
+        ("mongo-rs-data:\n", "mongo-rs-data:\n    name: unrelated-data\n"),
+        ("mongo-rs-data:/data/db", "./local:/data/db"),
     ],
 )
 def test_unsafe_configuration(tmp_path, before, after):

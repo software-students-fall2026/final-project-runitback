@@ -13,7 +13,6 @@ from bson import ObjectId
 from flask import request
 
 from api.app import create_app
-from api.groups import create_group_blueprint
 from api.seed import GROUP_ID, USERS, seed
 
 
@@ -27,11 +26,11 @@ def check_types(groups):
 def main():
     """Seed twice, then create, list and join groups through HTTP routes."""
     with patch.dict(os.environ, MONGO_DBNAME=f"check_groups_{uuid4().hex}"):
-        app = create_app()
+        with patch(
+            "api.app.require_session", lambda: ObjectId(request.headers["X-Test-User"])
+        ):
+            app = create_app()
     database = app.extensions["mongo"]
-    app.register_blueprint(
-        create_group_blueprint(lambda: ObjectId(request.headers["X-Test-User"]))
-    )
 
     def call(user, method, path="", data=None):
         with app.test_client() as client:

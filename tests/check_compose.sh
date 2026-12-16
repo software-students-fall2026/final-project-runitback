@@ -18,20 +18,20 @@ config = json.load(sys.stdin)
 services = config["services"]
 env = services["api"]["environment"]
 volumes = config.get("volumes", {})
-volume = volumes.get("mongo-data", {})
+volume = volumes.get("mongo-rs-data", {})
 mounts = services["mongo"].get("volumes", [])
 if (
     config["name"] != project
-    or env.get("MONGO_URI") != "mongodb://mongo:27017"
+    or env.get("MONGO_URI") != "mongodb://mongo:27017/?replicaSet=rs0"
     or env.get("MONGO_DBNAME") != "runitback"
-    or set(volumes) != {"mongo-data"}
-    or volume.get("name") != project + "_mongo-data"
+    or set(volumes) != {"mongo-rs-data"}
+    or volume.get("name") != project + "_mongo-rs-data"
     or volume.get("external")
     or volume.get("driver_opts")
     or volume.get("driver", "local") != "local"
     or len(mounts) != 1
     or mounts[0]["type"] != "volume"
-    or mounts[0].get("source") != "mongo-data"
+    or mounts[0].get("source") != "mongo-rs-data"
     or mounts[0]["target"] != "/data/db"
 ):
     sys.exit("Unsafe Compose recovery configuration")
@@ -53,7 +53,7 @@ wait_ready() {
 }
 
 check_page() {
-    page=$(curl -fsS --max-time 6 http://127.0.0.1:5001/)
+    page=$(curl -fsS --max-time 6 http://127.0.0.1:5001/status)
     echo "$page" | grep -q 'Backend API: Connected'
     echo "$page" | grep -q "Database: $1"
 }
@@ -100,3 +100,5 @@ db = create_app().extensions["mongo"]
 assert db.probe.find_one({"_id": "check"}) is not None
 PYTHON
 echo 'Web, API, MongoDB recovery and volume persistence passed'
+compose exec -T api python - < tests/check_expense_store.py
+compose exec -T api python - < tests/check_settlement.py

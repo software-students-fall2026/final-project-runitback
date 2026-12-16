@@ -20,3 +20,5 @@ dt { color: #4d6157; }
 dd { margin: 0; overflow-wrap: anywhere; }
 .error { padding: 10px 14px; border-radius: 8px; background: #fdecea; color: #8c1d18; }
 .empty { color: #4d6157; }
+.bar { display: flex; justify-content: space-between; }
+.bar a { margin-left: 16px; color: inherit; }

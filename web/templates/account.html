@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Your account{% endblock %}
+{% block content %}
+  <div class="status"><span aria-hidden="true">✓</span> Signed in</div>
+  <h1 id="page-title">Your account</h1>
+  <p class="subtitle">You’re logged in to RunItBack.</p>
+  {% if group_navigation %}
+  <p class="subtitle"><a href="{{ url_for('group_pages.groups') }}">Your groups</a></p>
+  {% endif %}
+  <form method="post" action="{{ url_for('auth.logout') }}">
+    <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
+    <button type="submit">Log out <span aria-hidden="true">→</span></button>
+  </form>
+{% endblock %}

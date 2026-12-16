@@ -1,11 +1,13 @@
 """Add the shared example's users and group to a development database.
 
-Run `python -m api.seed`. It is safe to run again. Set SEED_PASSWORD to choose
-the sample users' password. Otherwise, each run generates and prints a new one.
+Run `python -m api.seed` with RUNITBACK_LOCAL_SEED=1. It is safe to run again.
+Set SEED_PASSWORD to choose the sample users' password, with 12-128 characters.
+Otherwise, each run generates and prints a new one.
 """
 
 import os
 import secrets
+import sys
 from datetime import datetime, timezone
 
 from bson import ObjectId
@@ -46,6 +48,7 @@ def seed(database, password):
                 "owner_id": next(iter(USERS)),
                 "member_ids": list(USERS),
                 "invite_code": new_code(),
+                "ledger_version": 0,
                 "created_at": now,
             }
         },
@@ -56,7 +59,11 @@ def seed(database, password):
 
 def main():
     """Seed the database configured for the API."""
+    if os.getenv("RUNITBACK_LOCAL_SEED") != "1":
+        sys.exit("Set RUNITBACK_LOCAL_SEED=1. Never seed a public database.")
     password = os.getenv("SEED_PASSWORD") or secrets.token_urlsafe(12)
+    if not 12 <= len(password) <= 128:
+        sys.exit("SEED_PASSWORD needs 12-128 characters to work at login.")
     code = seed(create_app().extensions["mongo"], password)
     print(f"Users: {', '.join(USERS.values())}")
     print(f"Password: {password}")

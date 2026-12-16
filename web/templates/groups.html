@@ -4,7 +4,7 @@
   <h1>Your groups</h1>
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
   <div class="forms">
-    <form method="post" action="{{ url_for('group_pages.index') }}">
+    <form method="post" action="{{ url_for('group_pages.groups') }}">
       <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
       <label for="name">New group</label>
       <div class="row">
@@ -23,6 +23,7 @@
   {% for group in groups %}
     <article>
       <h2>{{ group.name }}</h2>
+      {% include "group_nav.html" %}
       <ul class="members" aria-label="Members">
         {% for member in group.members %}
           <li>{{ member.username }}{% if member.id == group.owner_id %} <small>owner</small>{% endif %}</li>

@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import pytest
 from bson import ObjectId
 from werkzeug.security import check_password_hash
 
@@ -36,6 +37,7 @@ def test_seed_matches_example():
 
 def test_password_choice(monkeypatch, capsys):
     """Use the chosen password, otherwise a new one for each run."""
+    monkeypatch.setenv("RUNITBACK_LOCAL_SEED", "1")
     with patch("api.seed.create_app"), patch("api.seed.seed") as run:
         monkeypatch.setenv("SEED_PASSWORD", "dummy password")
         seed.main()
@@ -46,3 +48,15 @@ def test_password_choice(monkeypatch, capsys):
     assert chosen == "dummy password"
     assert len(set(generated)) == 2 and all(len(value) >= 12 for value in generated)
     assert generated[0] in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "enabled,password", [("0", "dummy password"), ("1", "short"), ("1", "a" * 129)]
+)
+def test_refusals(monkeypatch, enabled, password):
+    """Stop before touching a public database or saving an unusable password."""
+    monkeypatch.setenv("RUNITBACK_LOCAL_SEED", enabled)
+    monkeypatch.setenv("SEED_PASSWORD", password)
+    with patch("api.seed.create_app") as create, pytest.raises(SystemExit):
+        seed.main()
+    create.assert_not_called()

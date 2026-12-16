@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ group.name }} expenses · RunItBack</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='expenses.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='group_nav.css') }}">
+  </head>
+  <body>
+    <header><div class="wrap brand">
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="10" fill="#185e49"/>
+        <path d="M13 8l-5 5 5 5m-5-5h11a5 5 0 0 1 0 10h-7" stroke="#cefa93" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>RunItBack
+    </div></header>
+    <main class="wrap">
+      {% include "group_nav.html" %}
+      <div class="group">
+        <h1>{{ group.name }}</h1>
+        <span>{{ group.member_ids|length }} {{ 'member' if group.member_ids|length == 1 else 'members' }}</span>
+      </div>
+      {% if receipt %}
+        <form class="receipt" method="post" action="{{ url_for('.remove',action='undo',group_id=group.id,expense_id=receipt.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ session.get('csrf_token', '') }}">
+          <span role="status">{{ receipt.description }} added · {{ receipt.amount|dollars }}</span>
+          <input type="hidden" name="expected_version" value="{{ receipt.version }}">
+          <input type="hidden" name="signature" value="{{ receipt.signature }}">
+          <button type="submit">Undo</button>
+        </form>
+      {% endif %}
+      <div class="layout">
+        {% if request.endpoint == 'expense_pages.remove' %}
+          <section>
+            <h2>Check expense history</h2>
+            <p role="alert">{{ message }}</p>
+            <a href="{{ url_for('.history',group_id=group.id) }}">Reload history</a>
+          </section>
+        {% else %}
+          {% include "expense_entry.html" %}
+        {% endif %}
+        <section aria-labelledby="history">
+          <h2 id="history">Expense history</h2>
+          {% if expenses is none %}
+            <p role="alert">Couldn’t load expenses. Check your access and reload.</p>
+          {% elif not expenses %}
+            <p>No expenses yet. Your first bill will appear here.</p>
+          {% else %}
+            <ul>
+              {% for bill in expenses %}
+                {% if loop.changed(bill.expense_date) %}
+                  <li class="date"><time datetime="{{ bill.expense_date }}">{{ bill.expense_date }}</time></li>
+                {% endif %}
+                <li class="expense" id="bill-{{ bill.id }}">
+                  <details>
+                    <summary class="bill">
+                        <div>
+                          <strong>{{ bill.description }}</strong>
+                          <small>{{ 'You' if bill.payer_id == group.user_id else group.names.get(bill.payer_id, 'Former member') }} paid</small>
+                        </div>
+                        <div>
+                          <strong>{{ bill.amount_cents|dollars }}</strong>
+                          <small>
+                            {% for allocation in bill.allocations if allocation.user_id == group.user_id %}
+                              Your share {{ allocation.amount_cents|dollars }}
+                            {% else %}
+                              Not included
+                            {% endfor %}
+                          </small>
+                        </div>
+                    </summary>
+                    <div class="breakdown">
+                      <h3>{{ {'equal':'Equal split', 'exact':'Exact amounts', 'percentage':'Percentages', 'shares':'Shares'}[bill.split_type] }}</h3>
+                      <dl>
+                        {% for share in bill.allocations %}
+                          <div>
+                            <dt>{{ 'You' if share.user_id == group.user_id else group.names.get(share.user_id, 'Former member') }}</dt>
+                            <dd>{{ share.amount_cents|dollars }}</dd>
+                          </div>
+                        {% endfor %}
+                      </dl>
+                      {% if can_edit(group, bill) %}
+                        <a class="edit" href="{{ url_for('.history',group_id=group.id,expense_id=bill.id) }}">Edit expense</a>
+                        {% if not editing and not locked %}
+                          <details class="delete">
+                            <summary><span>Delete expense</span><span>Cancel deletion</span></summary>
+                            <form method="post" action="{{ url_for('.remove',action='delete',group_id=group.id,expense_id=bill.id) }}">
+                              <input type="hidden" name="csrf_token" value="{{ session.get('csrf_token', '') }}">
+                              <p>Delete <strong>{{ bill.description }}</strong> · {{ bill.amount_cents|dollars }} · <time>{{ bill.expense_date }}</time>? This can’t be undone.</p>
+                              <input type="hidden" name="expected_version" value="{{ bill.version }}">
+                              <input type="hidden" name="signature" value="{{ sign(group, bill.version|string, 'delete:' ~ bill.id) }}">
+                              <button type="submit">Confirm deletion</button>
+                            </form>
+                          </details>
+                        {% endif %}
+                      {% else %}
+                        <small>Read-only</small>
+                      {% endif %}
+                    </div>
+                  </details>
+                </li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

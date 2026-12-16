@@ -3,6 +3,8 @@
 import requests
 from flask import current_app
 
+from web.balance_client import valid_id
+
 
 class GroupError(Exception):
     """An API refusal or a request whose outcome is unknown."""
@@ -14,27 +16,42 @@ class GroupError(Exception):
 
 def _request(method, path, token, expected, data=None):
     try:
-        response = requests.request(
-            method,
-            f"{current_app.config['API_URL']}/api/groups{path}",
-            headers={"Authorization": f"Bearer {token}"},
-            json=data,
-            timeout=3,
-            allow_redirects=False,
-        )
-        body = response.json()
+        with requests.Session() as client:
+            client.trust_env = False
+            reply = client.request(
+                method,
+                f"{current_app.config['API_URL']}/api/groups{path}",
+                headers={"Authorization": f"Bearer {token}"},
+                json=data,
+                timeout=3,
+                allow_redirects=False,
+            )
+            body = reply.json()
     except requests.RequestException as error:
         raise GroupError(503, "service_unavailable") from error
-    if response.status_code == expected:
+    if reply.status_code == expected:
         return body
-    if response.status_code in (400, 401, 404) and isinstance(body, dict):
-        raise GroupError(response.status_code, body.get("error", "invalid_response"))
+    if reply.status_code in (400, 401, 404) and isinstance(body, dict):
+        raise GroupError(reply.status_code, body.get("error", "invalid_response"))
     raise GroupError(503, "service_unavailable")
+
+
+def _listable(group):
+    """The page links by ID, so never build links from a malformed reply."""
+    return (
+        isinstance(group, dict)
+        and valid_id(group.get("id"))
+        and all(isinstance(group.get(key), str) for key in ("name", "invite_code"))
+        and isinstance(group.get("members"), list)
+    )
 
 
 def list_groups(token):
     """Return the signed-in member's groups, newest first."""
-    return _request("GET", "", token, 200)
+    groups = _request("GET", "", token, 200)
+    if not isinstance(groups, list) or not all(map(_listable, groups)):
+        raise GroupError(503, "invalid_response")
+    return groups
 
 
 def create_group(token, name):

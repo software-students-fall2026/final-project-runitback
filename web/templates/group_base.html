@@ -5,9 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}{% endblock %} · RunItBack</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='groups.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='group_nav.css') }}">
   </head>
   <body>
-    <header><div class="wrap">RunItBack</div></header>
+    <header><div class="wrap bar"><span>RunItBack</span>{% if session.user_id %}<nav><a href="{{ url_for('group_pages.groups') }}">Groups</a> <a href="{{ url_for('auth.account') }}">Account</a></nav>{% endif %}</div></header>
     <main class="wrap">{% block content %}{% endblock %}</main>
   </body>
 </html>

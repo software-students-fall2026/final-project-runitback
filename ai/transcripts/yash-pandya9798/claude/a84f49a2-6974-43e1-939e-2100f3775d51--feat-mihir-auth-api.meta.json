@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "first_saved": "2026-12-16T13:01:32+00:00",
+  "branches": [
+    "feat/mihir-auth-api"
+  ],
+  "tool": "claude",
+  "session_id": "a84f49a2-6974-43e1-939e-2100f3775d51",
+  "git_user_name": "yash-pandya9798",
+  "git_user_email": "yash.pandya9798@gmail.com",
+  "repository_url": "https://github.com/software-students-fall2026/final-project-runitback",
+  "last_saved": "2026-12-16T13:22:23+00:00",
+  "last_event": "Stop",
+  "source_file": "a84f49a2-6974-43e1-939e-2100f3775d51.jsonl",
+  "source_sha256": "d9c1437306eab455f407b3415476bb1742a087c4ebca134ceee9177d36af2c21",
+  "copy": {
+    "records": 708,
+    "skipped": 173,
+    "shortened": 46,
+    "redacted": 7,
+    "unreadable": 0,
+    "limits": [
+      4000,
+      1500
+    ]
+  },
+  "saves": 3
+}

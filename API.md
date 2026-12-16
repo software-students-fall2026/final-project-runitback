@@ -92,6 +92,27 @@ Each collection uses `_id` and `created_at`. Store group names, `owner_id`,
 `updated_at` on edits. For equal splits use ascending user ID to break
 remainder ties. Specify other split inputs with the expense feature.
 
+### Using the group API
+
+`create_group_blueprint(require_session)` in `api/groups.py` implements
+POST / GET `/groups` and POST `/groups/join`. The validator returns the
+authenticated user ObjectId or ends the request. `create_group_pages(login_required)`
+in `web/group_pages.py` adds `/groups`, `/invite/<code>` and `/invite/resume`.
+Only tests register them until account sessions are merged.
+
+A group contains `id`, `name`, `owner_id`, `member_ids`, `members`,
+`invite_code` and `created_at`. `members` lists public user references, so
+pages can show names. Names have 1–60 characters. Codes have 10 uppercase
+letters or digits and ignore case on input. Joining again changes nothing.
+Errors are 400 `invalid_name` or `invalid_invite` and 404 `invite_not_found`.
+
+Opening an invite saves `pending_invite` in the web session. Signup and login
+keep it and redirect to `/invite/resume`, where the user confirms joining.
+
+Run `python -m api.seed` to add the example's users and Dinner group to the
+configured database. It prints their password and the invite code.
+Run `MONGO_URI=... python -m tests.check_groups` to verify stored BSON types.
+
 Repayments store `group_id`, both party IDs, `amount_cents`, `status`
 (`pending` or `confirmed`) and nullable `confirmed_at`. Payers may record a
 pending payment. Only the recipient can confirm it. Derive balances from

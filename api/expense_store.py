@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 
 from bson import ObjectId
+from pymongo.errors import PyMongoError
 
 from api.expenses import validate_expense_request
 
@@ -26,3 +27,30 @@ def prepare_expense(group_id, creator_id, data):
         "created_at": datetime.now(timezone.utc),
         "version": 1,
     }
+
+
+class ExpenseWriteError(Exception):
+    """A failed expense write that needs a specific API response."""
+
+    def __init__(self, code, status):
+        super().__init__(code)
+        self.status = status
+
+
+def _write_once(operation, *args):
+    """Never replay a write when the server may already have applied it."""
+    try:
+        result = operation(*args)
+    except PyMongoError as exc:
+        raise ExpenseWriteError("expense_reload_required", 503) from exc
+    if not result.acknowledged:
+        raise ExpenseWriteError("expense_reload_required", 503)
+    return result
+
+
+def create_expense(collection, group_id, creator_id, data):
+    """Insert the complete bill once and return its saved fields."""
+    doc = prepare_expense(group_id, creator_id, data)
+    result = _write_once(collection.insert_one, doc)
+    doc["_id"] = result.inserted_id
+    return doc

@@ -162,3 +162,9 @@ When present, `created_at` and `updated_at` are UTC timestamps ending in
 New expenses start at `version: 1`. The server sets the group, creator,
 creation time and version. The input excludes these fields. Stored payer,
 participant and allocation references are ObjectIds.
+
+An expense write makes one application-level call. If the database raises
+an error or does not acknowledge the write, the API maps the error to
+503 `expense_reload_required`. Reload the group expenses before taking
+further action. Never replay the request automatically. The shared driver
+configuration is unchanged.

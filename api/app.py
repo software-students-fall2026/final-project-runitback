@@ -6,6 +6,8 @@ from flask import Flask
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
+from api.expense_store import ExpenseWriteError
+
 
 def create_app():
     """Create the API and share one lazy MongoDB client per application."""
@@ -17,6 +19,11 @@ def create_app():
     )
     database = client[os.getenv("MONGO_DBNAME", "runitback")]
     app.extensions["mongo"] = database
+
+    @app.errorhandler(ExpenseWriteError)
+    def expense_write_error(error):
+        """Report conflicts and uncertain writes without database details."""
+        return {"error": str(error)}, error.status
 
     @app.get("/api/health")
     def health():

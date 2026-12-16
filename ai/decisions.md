@@ -271,3 +271,7 @@ monthly reports.
 Brian chose an integer version starting at one. A version can be compared
 exactly without relying on timestamp precision. Store all allocations with
 the expense so the amount and shares can change together.
+
+Brian limited the no-retry rule to expense application code. A timeout can
+hide a successful write. Require a reload and leave the shared PyMongo
+client unchanged so the other features keep their existing behavior.

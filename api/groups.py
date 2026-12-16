@@ -1,9 +1,10 @@
-"""Group creation, listing and invitations."""
+"""Group creation, listing, renaming and invitations."""
 
 import secrets
 import unicodedata
 from datetime import datetime, timezone
 
+from bson import ObjectId
 from flask import Blueprint, current_app, request
 from pymongo import DESCENDING, ReturnDocument
 from pymongo.errors import DuplicateKeyError, PyMongoError
@@ -129,6 +130,25 @@ def create_group_blueprint(require_session):
         database = current_app.extensions["mongo"]
         rows = database["groups"].find({"member_ids": actor})
         return _serialize(database, list(rows.sort("created_at", DESCENDING)))
+
+    @routes.patch("/<group_id>")
+    def rename(group_id):
+        actor = require_session()
+        if not ObjectId.is_valid(group_id):
+            return {"error": "not_found"}, 404
+        name = _name(_body().get("name"))
+        if name is None:
+            return {"error": "invalid_name"}, 400
+        database = current_app.extensions["mongo"]
+        # Check membership in the write itself, so a former member can't rename.
+        group = database["groups"].find_one_and_update(
+            {"_id": ObjectId(group_id), "member_ids": actor},
+            {"$set": {"name": name}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if group is None:
+            return {"error": "forbidden"}, 403
+        return _serialize(database, [group])[0]
 
     @routes.post("/join")
     def join():

@@ -88,6 +88,42 @@ def test_create_failures(client, api):
     assert response.status_code == 503 and "Couldn’t confirm" in response.text
 
 
+def test_rename(client, api):
+    """Send only the new name for the chosen group, then reload the list."""
+    sign_in(client)
+    api.return_value = reply(200, [GROUP])
+    path = f"/groups/{GROUP['id']}/name"
+    assert f'action="{path}"' in client.get("/groups").text
+    api.return_value = reply(200, GROUP)
+    response = client.post(path, data={**FORM, "name": "Friday dinner"})
+    assert (response.status_code, response.location) == (303, "/groups")
+    assert api.call_args.args[0] == "PATCH"
+    assert api.call_args.args[1].endswith(f"/api/groups/{GROUP['id']}")
+    assert api.call_args.kwargs["json"] == {"name": "Friday dinner"}
+
+
+def test_rename_failures(client, api):
+    """Explain each refusal above the list without filling in the create form."""
+    sign_in(client)
+    path = f"/groups/{GROUP['id']}/name"
+    for failure, status, message in (
+        (reply(400, {"error": "invalid_name"}), 400, "1–60"),
+        (reply(403, {"error": "forbidden"}), 403, "not in that group"),
+        (requests.Timeout(), 503, "Couldn’t confirm the new name"),
+    ):
+        api.side_effect = [failure, reply(200, [GROUP])]
+        response = client.post(path, data={**FORM, "name": "Typed name"})
+        assert response.status_code == status and message in response.text
+        assert "Typed name" not in response.text and "Dinner" in response.text
+    api.reset_mock(side_effect=True)
+    bad = client.post("/groups/invalid/name", data={**FORM, "name": "Trip"})
+    assert bad.status_code == 404
+    assert client.post(path, data={"name": "Trip"}).status_code == 400
+    api.assert_not_called()
+    api.return_value = reply(401, {"error": "invalid_session"})
+    assert client.post(path, data={**FORM, "name": "Trip"}).location == "/login"
+
+
 def test_outage_is_not_an_empty_list(client, api):
     """Never tell a member they have no groups when the API failed."""
     sign_in(client)

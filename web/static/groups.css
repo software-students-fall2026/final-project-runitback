@@ -22,3 +22,6 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .empty { color: #4d6157; }
 .bar { display: flex; justify-content: space-between; }
 .bar a { margin-left: 16px; color: inherit; }
+details { margin-top: 12px; }
+summary { width: max-content; color: #185e49; font-weight: 600; cursor: pointer; }
+details form { margin-top: 10px; }

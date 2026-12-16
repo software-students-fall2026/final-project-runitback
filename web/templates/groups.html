@@ -33,6 +33,17 @@
         <dt>Invite code</dt><dd><code>{{ group.invite_code }}</code></dd>
         <dt>Invite link</dt><dd><code>{{ url_for('group_pages.invite', code=group.invite_code, _external=True) }}</code></dd>
       </dl>
+      <details>
+        <summary>Rename</summary>
+        <form method="post" action="{{ url_for('group_pages.rename', group_id=group.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
+          <label for="name-{{ group.id }}">Group name</label>
+          <div class="row">
+            <input id="name-{{ group.id }}" name="name" value="{{ group.name }}" maxlength="60" required>
+            <button type="submit" class="secondary">Save</button>
+          </div>
+        </form>
+      </details>
     </article>
   {% else %}
     {% if not error %}<p class="empty">You’re not in any groups yet. Create one or enter an invite code.</p>{% endif %}

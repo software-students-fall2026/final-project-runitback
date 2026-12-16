@@ -17,10 +17,17 @@ from flask import (
 
 from web.auth import login_required
 from web.balance_client import valid_id
-from web.group_client import GroupError, create_group, join_group, list_groups
+from web.group_client import (
+    GroupError,
+    create_group,
+    join_group,
+    list_groups,
+    rename_group,
+)
 
 pages = Blueprint("group_pages", __name__)
 INVITE = re.compile(r"[A-Z0-9]{10}", re.ASCII)
+BAD_NAME = "Use a name with 1–60 characters."
 UNAVAILABLE = "Groups are temporarily unavailable. Try again later."
 
 
@@ -69,7 +76,7 @@ def _remember(code):
     return True
 
 
-def _groups(error=None, status=200):
+def _groups(error=None, status=200, name=""):
     """Show the list, keeping any earlier error if the list also fails."""
     rows = []
     try:
@@ -78,7 +85,6 @@ def _groups(error=None, status=200):
         if failure.status == 401:
             return redirect("/login")
         error, status = error or UNAVAILABLE, failure.status
-    name = request.form.get("name", "") if error else ""
     return render_template("groups.html", groups=rows, error=error, name=name), status
 
 
@@ -92,16 +98,36 @@ def groups():
     """List the member's groups or create one."""
     if request.method != "POST":
         return _groups()
+    name = request.form.get("name", "")
     try:
-        create_group(session["session_id"], request.form.get("name", ""))
+        create_group(session["session_id"], name)
     except GroupError as error:
         if error.status == 401:
             return redirect("/login")
         if error.status == 400:
-            return _groups("Use a name with 1–60 characters.", 400)
+            return _groups(BAD_NAME, 400, name)
         return _groups(
-            "Couldn’t confirm the group was created. Check the list first.", 503
+            "Couldn’t confirm the group was created. Check the list first.", 503, name
         )
+    return redirect(url_for(".groups"), code=303)
+
+
+@pages.post("/groups/<group_id>/name")
+@login_required
+def rename(group_id):
+    """Rename a group, then show the list with the saved name."""
+    if not valid_id(group_id):
+        abort(404)
+    try:
+        rename_group(session["session_id"], group_id, request.form.get("name", ""))
+    except GroupError as error:
+        if error.status == 401:
+            return redirect("/login")
+        if error.status == 400:
+            return _groups(BAD_NAME, 400)
+        if error.status == 403:
+            return _groups("You’re not in that group.", 403)
+        return _groups("Couldn’t confirm the new name. Check the list first.", 503)
     return redirect(url_for(".groups"), code=303)
 
 

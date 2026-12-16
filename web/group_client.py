@@ -31,7 +31,7 @@ def _request(method, path, token, expected, data=None):
         raise GroupError(503, "service_unavailable") from error
     if reply.status_code == expected:
         return body
-    if reply.status_code in (400, 401, 404) and isinstance(body, dict):
+    if reply.status_code in (400, 401, 403, 404) and isinstance(body, dict):
         raise GroupError(reply.status_code, body.get("error", "invalid_response"))
     raise GroupError(503, "service_unavailable")
 
@@ -57,6 +57,11 @@ def list_groups(token):
 def create_group(token, name):
     """Create a group owned by the signed-in member."""
     return _request("POST", "", token, 201, {"name": name})
+
+
+def rename_group(token, group_id, name):
+    """Rename a group that the signed-in member belongs to."""
+    return _request("PATCH", f"/{group_id}", token, 200, {"name": name})
 
 
 def join_group(token, code):

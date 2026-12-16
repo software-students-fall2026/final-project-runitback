@@ -100,7 +100,8 @@ Each feature still checks membership, ownership and permissions.
 | Yash | GET `/groups` | List the actor's groups, newest first |
 | Yash | GET `/groups/{id}` | Read the group and member names |
 | Yash | POST `/groups` | Create with `name` |
-| Yash | PATCH / DELETE `/groups/{id}` | Pending. Rename with `name` or delete as owner |
+| Yash | PATCH `/groups/{id}` | Any member renames with `name` |
+| Yash | DELETE `/groups/{id}` | Pending. Delete as owner |
 | Yash | POST `/groups/join` | `invite_code` returns the joined group |
 | Brian | POST / GET `/groups/{id}/expenses` | Create from the example request or list saved expenses |
 | Brian | PATCH / DELETE `/expenses/{id}` | Current member and creator only. Respect read-only history. Recalculate allocations when amount or split changes. |
@@ -117,15 +118,16 @@ remainder ties. See the split inputs below.
 
 ### Using the group API
 
-`api/groups.py` creates, lists and joins groups. `api/group_access.py` reads one
+`api/groups.py` creates, lists, renames and joins groups. `api/group_access.py` reads one
 group for its members. `web/group_pages.py` adds `/groups`, `/invite/<code>` and
 `/invite/resume`.
 
-A created, listed or joined group contains `id`, `name`, `owner_id`, `member_ids`, `members`,
+A created, listed, renamed or joined group contains `id`, `name`, `owner_id`, `member_ids`, `members`,
 `invite_code` and `created_at`. `members` lists public user references, so
 pages can show names. Names have 1–60 characters. Codes have 10 uppercase
 letters or digits and ignore case on input. Joining again changes nothing.
 Errors are 400 `invalid_name` or `invalid_invite` and 404 `invite_not_found`.
+Renaming a group you are not in returns 403 `forbidden`.
 
 Opening an invite saves `pending_invite` in the web session. Signup and login
 keep it and redirect to `/invite/resume`, where the user confirms joining.
@@ -330,7 +332,9 @@ For group removal or departure, load the group using
 `MongoRepaymentStore.read_in_session` and check `departure_status` in the
 same transaction as the membership change. Require zero net and no pending
 payments in either direction. Advance `ledger_version` when changing membership.
-Joining advances it too. Renaming, removal, departure and deletion are still pending.
+Joining advances it too. Renaming
+does not, because it changes no debts. Removal, departure and deletion are
+still pending.
 
 ## Balance calculation
 

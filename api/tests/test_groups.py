@@ -45,8 +45,17 @@ class Groups:
         return cursor
 
     def find_one_and_update(self, query, update, return_document):
-        """Add someone who is not a member yet and return the updated row."""
+        """Rename for a member, or add someone who is not a member yet."""
         assert return_document is True
+        if "$set" in update:
+            for row in self.rows:
+                if (
+                    row["_id"] == query["_id"]
+                    and query["member_ids"] in row["member_ids"]
+                ):
+                    row.update(update["$set"])
+                    return row
+            return None
         actor = query["member_ids"]["$ne"]
         assert update["$push"] == {"member_ids": actor}
         for row in self.rows:
@@ -158,6 +167,32 @@ def test_invalid_name(call, database, name):
     assert (response.status_code, response.json) == (400, {"error": "invalid_name"})
     assert call("alex", "POST", data="not json").status_code == 400
     assert not database["groups"].rows
+
+
+def test_rename(call, database):
+    """Any member can rename the group, and nothing else about it changes."""
+    group = call("alex", "POST", json={"name": "Dinner"}).json
+    call("bea", "POST", "/join", json={"invite_code": group["invite_code"]})
+    before = copy.deepcopy(database["groups"].rows[0])
+    body = {"name": " Friday dinner ", "owner_id": str(BEA), "member_ids": []}
+    response = call("bea", "PATCH", f"/{group['id']}", json=body)
+    assert response.status_code == 200 and response.json["name"] == "Friday dinner"
+    assert database["groups"].rows[0] == {**before, "name": "Friday dinner"}
+
+
+def test_rename_refusals(call, database):
+    """Outsiders, bad names and unknown groups change nothing."""
+    path = "/" + call("alex", "POST", json={"name": "Dinner"}).json["id"]
+    for user, target, name, expected in (
+        ("bea", path, "Mine", (403, "forbidden")),
+        ("alex", f"/{ObjectId()}", "Mine", (403, "forbidden")),
+        ("alex", "/invalid", "Mine", (404, "not_found")),
+        ("alex", path, "  ", (400, "invalid_name")),
+        ("nobody", path, "Mine", (401, "invalid_session")),
+    ):
+        response = call(user, "PATCH", target, json={"name": name})
+        assert (response.status_code, response.json["error"]) == expected
+    assert database["groups"].rows[0]["name"] == "Dinner"
 
 
 @pytest.mark.parametrize("code", ["", "SHORT", "A" * 11, "O" * 10, None, {"$ne": 1}])

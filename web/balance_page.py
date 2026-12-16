@@ -326,7 +326,9 @@ def balance_page(group, api):
     return (
         render_template(
             "balances.html",
-            group={k: group[k] for k in ("name", "member_ids", "names", "user_id")},
+            group={
+                k: group[k] for k in ("id", "name", "member_ids", "names", "user_id")
+            },
             csrf_token=session.get("csrf_token", ""),
             dollars=dollars,
             notice=session.pop("balance_notice", None),

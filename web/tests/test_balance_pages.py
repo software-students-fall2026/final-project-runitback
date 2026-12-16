@@ -120,8 +120,10 @@ def _key(review):
 
 
 def test_only_registered_with_both_adapters():
-    """The production factory remains unchanged and neither check is optional."""
-    assert create_app().test_client().get(URL).status_code == 404
+    """The real host requires login and both adapters are mandatory."""
+    assert (
+        create_app(secret_key="route-test").test_client().get(URL).location == "/login"
+    )
     with pytest.raises(TypeError):
         create_balance_pages(None, _login_required)
     with pytest.raises(TypeError):
@@ -142,7 +144,7 @@ def test_protected_read(http):
     with template_rendered.connected_to(capture, client.application):
         page = client.get(f"{URL}?user_id={BRIAN}")
     assert page.status_code == 200 and "You owe" in page.text
-    assert set(captured[0]) == {"name", "user_id", "member_ids", "names"}
+    assert set(captured[0]) == {"id", "name", "user_id", "member_ids", "names"}
     assert SESSIONS[THEO] not in page.text and "dummy-invitation" not in page.text
     loader.assert_called_once_with(DINNER)
     assert http.call_args_list == [

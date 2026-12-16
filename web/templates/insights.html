@@ -5,9 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>RunItBack Insights</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='insights.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='group_nav.css') }}">
   </head>
   <body>
     <main class="dashboard">
+      {% include "group_nav.html" %}
       <h1>Group Insights</h1>
       <form class="filters" method="get">
         <label>Month <input type="month" name="month" value="{{ month or '' }}"></label>
@@ -25,7 +27,7 @@
       </section>
       <section class="charts">
         <article><h2>Spending over time</h2>{% set max_spending = (insights.spending_over_time | map(attribute='amount_cents') | max) if insights.spending_over_time else 1 %}<ul class="bars">{% for point in insights.spending_over_time %}<li><span>{{ point.period }}</span><meter min="0" max="{{ max_spending }}" value="{{ point.amount_cents }}">{{ point.amount_cents }}</meter><strong>${{ '%.2f'|format(point.amount_cents / 100) }}</strong></li>{% else %}<li class="state">No expenses in this period.</li>{% endfor %}</ul></article>
-        <article><h2>Paid by member</h2>{% set max_paid = (insights.paid_by_member | map(attribute='amount_cents') | max) if insights.paid_by_member else 1 %}<ul class="bars">{% for member in insights.paid_by_member %}<li><span>{{ member.user_id }}</span><meter min="0" max="{{ max_paid }}" value="{{ member.amount_cents }}">{{ member.amount_cents }}</meter><strong>${{ '%.2f'|format(member.amount_cents / 100) }}</strong></li>{% else %}<li class="state">No payments in this period.</li>{% endfor %}</ul></article>
+        <article><h2>Paid by member</h2>{% set max_paid = (insights.paid_by_member | map(attribute='amount_cents') | max) if insights.paid_by_member else 1 %}<ul class="bars">{% for member in insights.paid_by_member %}<li><span>{{ group.names.get(member.user_id, 'Former member') }}</span><meter min="0" max="{{ max_paid }}" value="{{ member.amount_cents }}">{{ member.amount_cents }}</meter><strong>${{ '%.2f'|format(member.amount_cents / 100) }}</strong></li>{% else %}<li class="state">No payments in this period.</li>{% endfor %}</ul></article>
       </section>
       {% endif %}
     </main>

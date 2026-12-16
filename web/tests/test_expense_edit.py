@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from web.app import create_app
+from flask import Flask
 from web.expense_client import ExpenseError
 from web.expense_pages import create_expense_pages
 from web.tests.test_expense_history import ACTOR, DINNER, GROUP, URL, group_context
@@ -17,7 +17,7 @@ EDIT = f"{URL}/{BILL['id']}/edit"
 @pytest.fixture(name="editor")
 def edit_fixture():
     """Render the actual form before submitting a versioned edit."""
-    app = create_app()
+    app = Flask("web")
     app.secret_key = "test-only"
     app.register_blueprint(create_expense_pages(group_context))
     with patch("web.expense_pages.list_expenses", return_value=[BILL]) as read, patch(

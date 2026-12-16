@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ group.name }} expenses · RunItBack</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='expenses.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='group_nav.css') }}">
   </head>
   <body>
     <header><div class="wrap brand">
@@ -14,12 +15,14 @@
       </svg>RunItBack
     </div></header>
     <main class="wrap">
+      {% include "group_nav.html" %}
       <div class="group">
         <h1>{{ group.name }}</h1>
         <span>{{ group.member_ids|length }} {{ 'member' if group.member_ids|length == 1 else 'members' }}</span>
       </div>
       {% if receipt %}
         <form class="receipt" method="post" action="{{ url_for('.remove',action='undo',group_id=group.id,expense_id=receipt.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ session.get('csrf_token', '') }}">
           <span role="status">{{ receipt.description }} added · {{ receipt.amount|dollars }}</span>
           <input type="hidden" name="expected_version" value="{{ receipt.version }}">
           <input type="hidden" name="signature" value="{{ receipt.signature }}">
@@ -82,6 +85,7 @@
                           <details class="delete">
                             <summary><span>Delete expense</span><span>Cancel deletion</span></summary>
                             <form method="post" action="{{ url_for('.remove',action='delete',group_id=group.id,expense_id=bill.id) }}">
+                              <input type="hidden" name="csrf_token" value="{{ session.get('csrf_token', '') }}">
                               <p>Delete <strong>{{ bill.description }}</strong> · {{ bill.amount_cents|dollars }} · <time>{{ bill.expense_date }}</time>? This can’t be undone.</p>
                               <input type="hidden" name="expected_version" value="{{ bill.version }}">
                               <input type="hidden" name="signature" value="{{ sign(group, bill.version|string, 'delete:' ~ bill.id) }}">

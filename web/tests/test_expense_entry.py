@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from web.app import create_app
+from flask import Flask
 from web.expense_client import ExpenseError
 from web.expense_pages import create_expense_pages
 from web.tests.test_expense_history import ACTOR, GROUP, URL, group_context
@@ -14,7 +14,7 @@ from web.tests.test_expense_history import ACTOR, GROUP, URL, group_context
 @pytest.fixture(name="entry")
 def entry_fixture():
     """Get a signed form with controlled group membership."""
-    app = create_app()
+    app = Flask("web")
     app.secret_key = "test-only"
     group = group_context(GROUP["id"])
     app.register_blueprint(create_expense_pages(lambda _: group))

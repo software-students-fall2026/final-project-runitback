@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% if group %}{{ group.name }} · {% endif %}Balances · RunItBack</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='balances.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='group_nav.css') }}">
   </head>
   <body>
     <header><div class="wrap brand">
@@ -14,6 +15,7 @@
       </svg>RunItBack
     </div></header>
     <main class="wrap">
+      {% include "group_nav.html" %}
       {% if failure %}
         <div class="group"><h1>Balances</h1></div>
         <section>

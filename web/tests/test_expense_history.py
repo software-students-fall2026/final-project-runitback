@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
+from flask import Flask
 from web.app import create_app
 from web.expense_client import ExpenseError
 from web.expense_pages import create_expense_pages
@@ -33,7 +34,7 @@ def group_context(group_id):
 @pytest.fixture(name="history")
 def history_fixture():
     """Register the pages only on this test app."""
-    app = create_app()
+    app = Flask("web")
     app.secret_key = "test-only"
     app.register_blueprint(create_expense_pages(group_context))
     with patch("web.expense_pages.list_expenses") as read:
@@ -70,9 +71,11 @@ def test_empty_and_unavailable(history):
     assert response.status_code == 503 and "No expenses yet" not in response.text
 
 
-def test_disabled():
+def test_login_required():
     """No unauthenticated production path."""
-    assert create_app().test_client().get(URL).status_code == 404
+    assert (
+        create_app(secret_key="route-test").test_client().get(URL).location == "/login"
+    )
 
 
 def test_saved_breakdown(history):

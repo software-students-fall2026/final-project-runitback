@@ -534,7 +534,10 @@ def test_invite_survives_failed_login_then_signup(client):
 
 
 def test_readiness_and_cookie_policy(client):
-    assert create_app(secret_key=SECRET).test_client().get("/ready").status_code == 503
+    assert (
+        create_app(None, secret_key=SECRET).test_client().get("/ready").status_code
+        == 503
+    )
     assert client.get("/ready").status_code == 200
     response = client.get("/login")
     assert response.cache_control.no_store

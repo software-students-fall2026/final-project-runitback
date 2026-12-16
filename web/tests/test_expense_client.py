@@ -22,7 +22,7 @@ KEY = "b" * 32
 def request_mock(monkeypatch):
     """Use the configured service address."""
     monkeypatch.setenv("API_URL", "http://api:8080/")
-    with create_app().app_context(), patch(
+    with create_app(secret_key="client-test").app_context(), patch(
         "web.expense_client.requests.request"
     ) as send:
         yield send

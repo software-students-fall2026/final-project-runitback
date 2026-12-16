@@ -74,6 +74,8 @@ def _write_message(error):
         return _validation_message(error)
     if str(error) == "changed_group":
         return "This form is out of date. Reload to check the group."
+    if str(error) == "pending_repayment":
+        return "This change would invalidate a pending payment. Check balances first."
     if str(error) == "expense_conflict":
         return (
             "This expense changed since you opened it. Your changes weren’t saved. "
@@ -196,6 +198,8 @@ def create_expense_pages(require_group):
             delete_expense(expense_id, group["session_id"], int(version))
         except ExpenseError as error:
             message = _write_message(error)
+            if str(error) == "pending_repayment":
+                message = _write_message(error)
             if str(error) == "expense_conflict":
                 message = (
                     "This expense changed after it was added. Undo did not remove it."

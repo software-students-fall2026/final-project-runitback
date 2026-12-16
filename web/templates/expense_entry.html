@@ -3,6 +3,7 @@
   {% if message %}<p role="alert">{{ message }}</p>{% endif %}
   {% if locked %}<a href="{{ url_for('.history', group_id=group.id) }}">Reload history</a>{% endif %}
   <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ session.get('csrf_token', '') }}">
     <input type="hidden" name="{{ 'expected_version' if editing else 'key' }}" value="{{ key }}">
     <input type="hidden" name="signature" value="{{ signature }}">
     {% set payer = fields.get('payer_id', group.user_id) %}

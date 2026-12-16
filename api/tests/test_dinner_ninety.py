@@ -4,7 +4,7 @@ import json
 from copy import deepcopy
 from pathlib import Path
 
-from api.insights import group_insights
+from api.insights import detailed_group_insights, group_insights
 
 
 class Collection:
@@ -59,3 +59,27 @@ def test_ninety_dollar_dinner_preserves_spending_despite_repayment():
     assert shares == {"alex": 3000, "bea": 3000, "cam": 3000}
     assert dinner["repayments"][0]["status"] == "confirmed"
     assert dinner["repayments"][0]["amount_cents"] == 3000
+
+
+def test_detailed_ninety_dollar_dinner_returns_metrics_and_charts():
+    """Proposed fields derive only from expenses and retain all base fields."""
+    dinner = load_dinner_ninety()
+    database = {
+        "groups": Collection([dinner["group"]]),
+        "expenses": Collection(dinner["expenses"]),
+    }
+
+    result = detailed_group_insights(database, "dinner", "alex")
+
+    assert result["total_cents"] == 9000
+    assert result["expense_count"] == 2
+    assert result["group_spending_cents"] == 9000
+    assert result["personal_share_cents"] == 3000
+    assert result["amount_paid_cents"] == 6000
+    assert result["largest_expense"]["description"] == "Pizza"
+    assert result["spending_over_time"] == [{"period": "2026-12", "amount_cents": 9000}]
+    assert result["paid_by_member"] == [
+        {"user_id": "alex", "amount_cents": 6000},
+        {"user_id": "bea", "amount_cents": 3000},
+        {"user_id": "cam", "amount_cents": 0},
+    ]

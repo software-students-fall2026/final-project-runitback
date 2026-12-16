@@ -99,3 +99,12 @@ amounts only. The example shows the balance after one confirmed payment.
 
 Run `python -m pytest tests/test_contracts.py` from the root. These tests
 check example consistency. Each feature owner still needs endpoint tests.
+
+### Proposed Insights additions — pending team review
+
+
+The additive implementation currently returns `group_spending_cents`,
+`personal_share_cents`, `amount_paid_cents`, `largest_expense`,
+`spending_over_time`, and `paid_by_member` alongside the two published fields.
+Month filters use daily spending buckets; Year and All time use monthly buckets.
+These fields require team review before they become a settled shared contract.

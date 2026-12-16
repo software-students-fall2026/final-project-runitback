@@ -3,7 +3,7 @@
 import json
 from copy import deepcopy
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import MagicMock
 
 import pytest
 from bson import ObjectId
@@ -91,7 +91,8 @@ def test_settlement_preserves_insights():
     original = deepcopy(expenses)
     group_id = ObjectId(GROUP)
     members = [ObjectId(uid) for uid in MEMBERS]
-    database = {"groups": Mock(), "expenses": Mock(), "repayments": Mock()}
+    database = MagicMock()
+    database.__getitem__.side_effect = lambda name: getattr(database, name)
     database["groups"].find_one.return_value = {"_id": group_id, "member_ids": members}
     database["expenses"].find.return_value = expenses
 

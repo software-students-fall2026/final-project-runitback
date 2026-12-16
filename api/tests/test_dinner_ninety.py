@@ -5,6 +5,7 @@ from copy import deepcopy
 from pathlib import Path
 
 from api.insights import detailed_group_insights, group_insights
+from api.tests.test_insights_calculations import InsightDatabase
 
 
 class Collection:
@@ -13,15 +14,16 @@ class Collection:
     def __init__(self, documents):
         self.documents = deepcopy(documents)
 
-    def find_one(self, query):
+    def find_one(self, query, **_options):
         """Return a group by identifier."""
         for document in self.documents:
             if document["id"] == query["_id"]:
                 return deepcopy(document)
         return None
 
-    def find(self, query):
+    def find(self, query, *, session):
         """Return expenses for exactly one group and optional date range."""
+        assert session is not None
         return [
             deepcopy(document)
             for document in self.documents
@@ -44,7 +46,7 @@ def test_ninety_dollar_dinner_preserves_spending_despite_repayment():
         "repayments": Collection(dinner["repayments"]),
     }
 
-    result = group_insights(database, "dinner", "alex")
+    result = group_insights(InsightDatabase(database), "dinner", "alex")
     shares = {
         user["id"]: sum(
             allocation["amount_cents"]
@@ -69,7 +71,7 @@ def test_detailed_ninety_dollar_dinner_returns_metrics_and_charts():
         "expenses": Collection(dinner["expenses"]),
     }
 
-    result = detailed_group_insights(database, "dinner", "alex")
+    result = detailed_group_insights(InsightDatabase(database), "dinner", "alex")
 
     assert result["total_cents"] == 9000
     assert result["expense_count"] == 2

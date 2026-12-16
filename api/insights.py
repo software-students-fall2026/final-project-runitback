@@ -49,9 +49,9 @@ def expense_date_filter(month=None, year=None):
     return {"$gte": start.isoformat(), "$lt": end.isoformat()}
 
 
-def _authorized_group(database, group_id, actor_id):
+def _authorized_group(database, group_id, actor_id, *, session=None):
     """Return the group only while the actor is a member."""
-    group = database["groups"].find_one({"_id": group_id})
+    group = database["groups"].find_one({"_id": group_id}, session=session)
     if group is None:
         raise GroupNotFound
     if actor_id not in group["member_ids"]:
@@ -64,12 +64,13 @@ def _authorized_expenses(database, group_id, actor_id, month=None, year=None):
     date_filter = expense_date_filter(month, year)
     if isinstance(actor_id, str) and ObjectId.is_valid(actor_id):
         actor_id = ObjectId(actor_id)
-    group = _authorized_group(database, group_id, actor_id)
     query = {"group_id": group_id, "deleted": {"$ne": True}}
     if date_filter:
         query["expense_date"] = date_filter
-    expenses = list(database["expenses"].find(query))
-    # Anyone removed during the read must not see expenses added since.
+    with database.client.start_session(snapshot=True) as session:
+        group = _authorized_group(database, group_id, actor_id, session=session)
+        expenses = list(database["expenses"].find(query, session=session))
+    # Check current access, but calculate totals from the original snapshot.
     _authorized_group(database, group_id, actor_id)
     return group, expenses
 

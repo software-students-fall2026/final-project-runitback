@@ -169,32 +169,47 @@ def check_delete_race(friends, rounds=25):
 
 
 def check_reads(friends):
-    """A bill added during a read reaches members but not someone removed."""
-    find = Collection.find
+    """Check both access at the end of a read and the original bill snapshot."""
     for route in ("expenses", "insights"):
-        for removed, status in ((True, 403), (False, 200)):
-            group, waiting = friends.group(), [True]
-            bea = f"/groups/{group['id']}/members/{friends.ids['bea']}"
+        for change in ("remove", "rejoin", "unchanged"):
+            check_one_read(friends, route, change)
 
-            def late_find(rows, *args, _changes=(group, waiting, removed, bea), **kw):
-                saved, pending, remove, path = _changes
-                if rows.name == "expenses" and pending:
-                    pending.clear()
-                    if remove:
-                        friends.call("alex", "DELETE", path, 204)
-                    late = friends.bill(saved, "alex", "alex", "cam")
-                    assert late.status_code == 201
-                return find(rows, *args, **kw)
 
-            with patch.object(Collection, "find", late_find):
-                body = friends.call(
-                    "bea", "GET", f"/groups/{group['id']}/{route}", status
-                )
-            assert not waiting
-            if not removed:
-                count = len(body) if route == "expenses" else body["expense_count"]
-                assert count == 1
-    print("Reads during a removal passed", flush=True)
+def check_one_read(friends, route, change):
+    """Change the group after its initial lookup, before MongoDB reads bills."""
+    group = friends.group()
+    path = f"/groups/{group['id']}"
+    bea = f"{path}/members/{friends.ids['bea']}"
+    assert friends.bill(group, "alex", "alex", "cam").status_code == 201
+    find = Collection.find
+    changed = False
+
+    def late_find(rows, *args, **kwargs):
+        nonlocal changed
+        if rows.name == "expenses" and not changed:
+            changed = True
+            if change == "remove":
+                friends.call("alex", "DELETE", bea, 204)
+            if change == "rejoin":
+                friends.call("bea", "DELETE", bea, 204)
+            assert friends.bill(group, "alex", "alex", "cam").status_code == 201
+            if change == "rejoin":
+                code = {"invite_code": group["invite_code"]}
+                friends.call("bea", "POST", "/groups/join", body=code)
+        return find(rows, *args, **kwargs)
+
+    status = 403 if change == "remove" else 200
+    with patch.object(Collection, "find", late_find):
+        first = friends.call("bea", "GET", f"{path}/{route}", status)
+    assert changed
+    fresh = friends.call("bea", "GET", f"{path}/{route}", status)
+    if change == "remove":
+        assert first == fresh == {"error": "forbidden"}
+    elif route == "expenses":
+        assert (len(first), len(fresh)) == (1, 2)
+    else:
+        assert (first["total_cents"], fresh["total_cents"]) == (2000, 4000)
+    print(f"{route} during {change} passed", flush=True)
 
 
 if __name__ == "__main__":

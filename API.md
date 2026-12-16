@@ -322,8 +322,11 @@ and roll back with 409 `pending_repayment` if they invalidate either side
 of a pending payment. Unreadable ledger data aborts the expense transaction
 and returns 503 `service_unavailable`.
 Deleted bills are excluded from expenses, balances and Insights.
-Expense history and Insights check membership again after reading, so someone
-removed during the request gets 403 instead of bills added since.
+Expense history and Insights read membership and bills in one MongoDB snapshot,
+then recheck current access outside it. If the reader is no longer a member,
+return 403. If the group is gone, return 404. Otherwise return only bills
+visible at the initial check, even if the reader left and rejoined. A new
+request checks access again and can see newer bills. A failed read returns 503.
 
 For repayment creation, send a canonical lowercase UUID including hyphens
 in `Idempotency-Key`. A replay by the same actor in the same group with

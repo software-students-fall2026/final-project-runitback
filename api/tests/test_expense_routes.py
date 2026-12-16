@@ -35,6 +35,7 @@ def expense_context():
     app = create_app(register_expenses=False)
     app.extensions["mongo"].client.close()
     db = Mock()
+    db.client.start_session.return_value = nullcontext("snapshot")
     app.extensions["mongo"] = db
     db.groups.find_one.return_value = {
         "_id": GROUP,
@@ -92,14 +93,14 @@ def test_create_and_list(context):
     assert response.json["creator_id"] == str(B)
     assert response.json["payer_id"] == str(A)
     assert response.json["allocations"] == DINNER["expense"]["allocations"]
-    db.groups.find_one.assert_called_with({"_id": GROUP})
+    db.groups.find_one.assert_called_with({"_id": GROUP}, session=None)
     assert db.expenses.insert_one.call_args.args[0]["creator_id"] == B
     db.groups.find_one.return_value["member_ids"].remove(C)
     history = client.get(LIST)
     assert history.status_code == 200
     assert history.json[0]["allocations"] == DINNER["expense"]["allocations"]
     db.expenses.find.assert_called_once_with(
-        {"group_id": GROUP, "deleted": {"$ne": True}}
+        {"group_id": GROUP, "deleted": {"$ne": True}}, session="snapshot"
     )
 
 
@@ -125,25 +126,26 @@ def test_former_creator(context, method, path, body):
 
 
 @pytest.mark.parametrize("removed,status", [(True, 403), (False, 200)])
-def test_bill_added_during_read(context, removed, status):
-    """Someone removed while history loads sees none of it. Others see it all."""
+def test_membership_during_cursor_iteration(context, removed, status):
+    """Check membership after the cursor has been fully read."""
     client, db, _ = context
     members = [A, B, C]
-    db.groups.find_one.side_effect = lambda *_: {"member_ids": members.copy()}
-    late = {**db.expenses.find_one.return_value, "description": "After removal"}
+    db.groups.find_one.side_effect = lambda *_, **kw: {"member_ids": members.copy()}
+    original = db.expenses.find_one.return_value
 
     def rows():
         # MongoDB cursors fetch rows only when they are read.
         if removed:
             members.remove(A)
-        yield late
+        yield original
 
     db.expenses.find.return_value.sort.return_value = rows()
     response = client.get(LIST)
     assert response.status_code == status
-    assert ("After removal" in response.text) != removed
     if removed:
         assert response.json == {"error": "forbidden"}
+    else:
+        assert [row["id"] for row in response.json] == [str(BILL)]
 
 
 @pytest.mark.parametrize("method,body", [("patch", EDIT), ("delete", DELETE)])

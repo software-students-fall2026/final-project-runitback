@@ -18,8 +18,8 @@ def _resource_id(value):
     return ObjectId(value)
 
 
-def _members(database, group_id, actor):
-    group = database.groups.find_one({"_id": group_id})
+def _members(database, group_id, actor, *, session=None):
+    group = database.groups.find_one({"_id": group_id}, session=session)
     if group is None:
         _reject("group_not_found", 404)
     members = set(group["member_ids"])
@@ -60,13 +60,17 @@ def create_expense_blueprint(require_session, transaction):
         actor = require_session()
         database = current_app.extensions["mongo"]
         group_id = _resource_id(group_id)
-        members = _members(database, group_id, actor)
         if request.method != "POST":
-            rows = list(store.list_expenses(database.expenses, group_id))
-            # Anyone removed during the read must not see bills added since.
+            with database.client.start_session(snapshot=True) as session:
+                _members(database, group_id, actor, session=session)
+                rows = list(
+                    store.list_expenses(database.expenses, group_id, session=session)
+                )
+            # Recheck current membership outside the snapshot after reading the cursor.
             _members(database, group_id, actor)
             return [serialize_expense(row) for row in rows]
 
+        members = _members(database, group_id, actor)
         data = _body()
         _check_people(data, members)
         try:

@@ -1,6 +1,7 @@
 """Unit tests for Insights calculations without a Flask request."""
 
 from copy import deepcopy
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -14,21 +15,30 @@ from api.insights import (
 )
 
 
+class InsightDatabase(dict):
+    """Supply a separate Mongo session context for each test database."""
+
+    def __init__(self, collections):
+        super().__init__(collections)
+        self.client = MagicMock()
+
+
 class Collection:
     """Small Mongo-like collection double with the queries Insights issues."""
 
     def __init__(self, documents):
         self.documents = deepcopy(documents)
 
-    def find_one(self, query):
+    def find_one(self, query, **_options):
         """Return the first document whose identifier matches the query."""
         for document in self.documents:
             if document["_id"] == query["_id"]:
                 return deepcopy(document)
         return None
 
-    def find(self, query):
+    def find(self, query, *, session):
         """Return expenses that match the group and optional date range."""
+        assert session is not None
         matches = []
         for document in self.documents:
             if document["group_id"] != query["group_id"]:
@@ -55,7 +65,7 @@ class Collection:
 
 def insight_database():
     """Return test-only group and expense data, separate from application code."""
-    return {
+    collections = {
         "groups": Collection(
             [
                 {"_id": "dinner", "member_ids": ["alex", "bea"]},
@@ -87,6 +97,7 @@ def insight_database():
             ]
         ),
     }
+    return InsightDatabase(collections)
 
 
 def test_expense_date_filter_handles_month_year_and_all_time():

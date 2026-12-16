@@ -7,6 +7,7 @@ from typing import Protocol, runtime_checkable
 
 from flask import (
     Blueprint,
+    Flask,
     abort,
     current_app,
     redirect,
@@ -49,6 +50,45 @@ class AccountService(Protocol):
 
     def revoke_session(self, token: str) -> None:
         """Invalidate this session across web workers."""
+
+
+def register_auth(app: Flask, accounts: AccountService | None = None) -> None:
+    """Attach account routes to a configured RunItBack host before serving.
+
+    The host owns its index endpoint, templates, secret and cookie policy.
+    Registering twice or shadowing an existing route is a startup error.
+    """
+    if not app.secret_key or not app.secret_key.strip():
+        raise RuntimeError("SECRET_KEY is required")
+    if accounts is not None and not isinstance(accounts, AccountService):
+        raise TypeError("Incomplete account service")
+    if "accounts" in app.extensions or auth.name in app.blueprints:
+        raise RuntimeError("Account integration is already registered")
+    reserved = {"/login", "/logout", "/signup", "/account", "/health", "/ready"}
+    for rule in app.url_map.iter_rules():
+        if rule.rule in reserved or rule.endpoint in {"health", "ready"}:
+            raise RuntimeError(f"Account route conflicts with {rule.rule}")
+
+    app.extensions["accounts"] = accounts
+    app.register_blueprint(auth)
+
+    @app.get("/health")
+    def health():
+        """Report web process liveness."""
+        return {"status": "ok"}
+
+    @app.get("/ready")
+    def ready():
+        """Require a positive dependency check on every readiness probe."""
+        try:
+            available = accounts is not None and accounts.ready() is True
+        except AccountUnavailable:
+            available = False
+        return (
+            {"ready": available},
+            200 if available else 503,
+            {"Cache-Control": "no-store"},
+        )
 
 
 @auth.app_errorhandler(AccountUnavailable)

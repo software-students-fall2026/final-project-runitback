@@ -2,6 +2,18 @@
 
 ## Setup
 
+For our setup, most of the team gravitated toward OpenAI’s Codex ecosystem, with a mix of Claude Code and ChatGPT depending on what everyone was already comfortable with and how they liked to organize their agents.
+
+**Brian** went with OpenAI Codex (GPT-6.3-Astra) mostly because he’s been using OpenAI tools since GPT-3 and likes how well they handle long-context conversations. Rather than spinning up a bunch of agents, he kept things simple with two separate sessions, one for implementation and one for code reviews.
+
+**Mihir** leaned on Codex CLI (GPT-6 and GPT-6.3-Astra), drawing from his previous vibe coding experience at hackathons. He took a more multi-agent approach, using a coordinator to manage specialized subagents for implementation, testing, and reviews.
+
+**Theo** also used OpenAI Codex (GPT-6.3-Astra) and parallelized his work across subagents, though he stayed closely involved by reviewing plans upfront and setting approval checkpoints along the way.
+
+Outside of the pure Codex setups, **Yash** used Claude Code (Claude Opus 5.5), delegating the hands-on implementation and testing to the agent while he focused on directing product decisions and pulling everyone’s work together.
+
+**Linh** split her workflow between Codex CLI and ChatGPT, using Codex for the actual implementation and testing while relying on ChatGPT for guidance, error recovery, and code review.
+
 ## Agents
 
 ## Workflow
@@ -10,7 +22,35 @@
 
 ## Guardrails
 
+Keeping five different people’s agents aligned with course conventions while making sure no sensitive data leaked and nothing broke took a mix of repo-level rules, peer audits, and a lot of manual oversight.
+
+Brian kicked things off by setting up repository-specific agent instructions and Git safeguards, including blocking direct pushes to `main` and `master` and requiring explicit approval before pushing anything. He also added transcript privacy screening and went back to review historical transcript versions.
+
+In practice, though, we quickly saw that guardrails aren’t “set it and forget it.” Brian realized that the credential restrictions weren’t consistently activating in fresh Desktop sessions, and Mihir, who was running separate agents for implementation, testing, and independent reviews, spotted additional gaps in Brian’s original Git restrictions and privacy checks. Brian tightened up the safeguards after Mihir’s review, and Theo pulled those updated protections from Brian’s setup branch.
+
+Mihir also ran into a classic agent headache where his agents kept committing to existing branches when they were supposed to open separate PRs, which made it obvious that we needed much more explicit branching instructions.
+
+Beyond the automated rules, everyone had to stay in the loop to catch the stuff agents miss. Theo made a habit of reviewing agent plans before any code was written, setting up checkpoints to approve or redirect work and personally deciding which changes to keep before committing.
+
+Yash manually sorted through which unrelated private information needed to be masked, reviewed major implementation changes, and manually tested the app himself. That hands-on testing paid off when he caught inconsistent logos that had completely slipped past the automated tests, though he also noted that he ended up reviewing the shared header after it was published rather than beforehand.
+
+Linh took a similar approach, reviewing generated code for redundancy and mistakes and stepping in whenever her agents started overcomplicating simple tasks.
+
+One of the more interesting guardrail moments happened to Linh when Codex flagged the professor’s instruction file as a suspected prompt injection. Instead of overriding the warning or turning off safeguards to push through, she immediately stopped the session and preserved her existing work and transcripts. To be clear, it was a suspected incident rather than a confirmed malicious attack, but it was a good real-world test of respecting the tool’s safety boundaries when dealing with external instruction files.
+
 ## Key decisions
+
+Throughout the project, we had to make a bunch of [architectural and product calls](decisions.md) so that five people (and their agents) could build in parallel without breaking the app or creating subtle bugs.
+
+On the foundation side, **Brian** split the architecture into a separate Flask web app, Flask API, and MongoDB instance, tied together with shared API contracts and sample data so everyone’s agents could work off the same source of truth in parallel. For the actual money math, he used integer cents with deterministic remainder distribution instead of floating-point numbers so we wouldn’t run into rounding errors. For the UX, he went with inline expense forms that default to equal splitting to keep things frictionless. And for the Undo feature, instead of hard-deleting expenses right away, he preserved minimal deletion records so that delayed form submissions wouldn’t accidentally recreate an expense that had just been removed.
+
+For authentication, **Mihir** went with standard username-and-password registration rather than third-party auth to keep everything self-contained. He implemented revocable sessions using hashed session tokens and added explicit expiration validation in the code because MongoDB’s automatic cleanup can be delayed. Structurally, he also separated the authentication API, web integration, and deployment responsibilities so each piece stayed clean.
+
+When **Theo** built out balances and repayments, he chose to extend the existing calculation logic rather than duplicating it in another part of the codebase. To keep balances accurate, the system only counts confirmed payments and uses unique repayment IDs to stop duplicate repayments from sneaking through. For database consistency, he opted for MongoDB transactions backed by a replica set instead of separate, independent writes so multi-step updates wouldn’t leave the database in a half-updated state.
+
+**Yash** handled group management and final integration, setting clear permission rules under which any member can rename a group, but only owners can remove members or delete the group. To avoid messy edge cases, members can only leave a group if they have zero outstanding balances and no pending repayments, and invitation codes get rotated automatically after a forced removal. To keep the scope under control, he deliberately deferred ownership transfers and extra settlement prompts so he could focus on consolidating everyone’s work into one functioning app.
+
+Finally, **Linh** built out the Insights feature with monthly, yearly, and all-time filtering, paired with spending-over-time and amount-paid-by-member charts. To keep the numbers consistent with the rest of the app, deleted expenses are excluded from all calculations. She separated the calculation logic, API endpoints, dashboard, and documentation into distinct pieces and proposed better error handling in [PR #35](https://github.com/software-students-fall2026/final-project-runitback/pull/35) so the dashboard behaves gracefully if an API response comes back incomplete or unsuccessful.
 
 ## Supervision in practice
 

@@ -10,9 +10,15 @@
 
 ## Guardrails
 
+We had a push check that blocked secrets, private memory, and direct pushes to main. It actually caught one of our pushes today because an older version of Brian’s transcript still contained private information. We also had a filter to mask private details before committing transcripts, and agents couldn’t force-push, rebase, or read .env files. The guardrails weren’t perfect, though. Twice, my agent filled in the reviewed commit ID itself, which the rules explicitly prohibited. That showed me how easy it was to bypass the review process if I treated the check as a formality.
+
 ## Key decisions
 
 ## Supervision in practice
+
+I caught the mismatched logos by clicking through the app after all the tests had passed. Brian also found two bugs reviewing #28 after 911 tests passed, including one that could’ve added someone to the wrong group. These made me realize I needed to check actual user flows and have someone review the changes even when the test suite passed.
+
+I also asked why Linh’s reflection wasn’t going into Mihir’s branch. By then, I’d already merged it into main, so we had to resolve the conflict in #41. Next time, I’d check where each change was going before merging, especially when other people’s branches depend on it.
 
 ## Evaluation
 

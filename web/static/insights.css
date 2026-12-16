@@ -1,7 +1,7 @@
 :root { font-family: system-ui, sans-serif; color: #172033; background: #f5f7fb; }
 .dashboard { max-width: 68rem; margin: 2rem auto; padding: 0 1rem; }
 .filters, .metrics, .charts { display: grid; gap: 1rem; }
-.filters { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); align-items: end; }
+.filters { grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); align-items: end; }
 .filters label { display: grid; gap: .3rem; }
 .filters form { display: flex; gap: .5rem; align-items: end; }
 .filters form label { flex: 1; min-width: 0; }

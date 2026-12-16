@@ -463,8 +463,9 @@ former member owing money.
 
 The agent suggested keeping removal and leaving in one branch because they
 share that check, with deletion separate. Yash had proposed splitting rename,
-removal, and leaving with deletion. He agreed to the new split and asked for
-ownership transfer as a later feature.
+removal, and leaving with deletion, then agreed to the new split. Yash also
+suggested ownership transfer and asked how difficult it would be. It is not
+built yet.
 
 Deleting a group will be for the owner only and will also require everyone to
 be settled, so an owner cannot erase a debt. Yash considered a prompt to

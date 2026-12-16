@@ -130,3 +130,18 @@ together with the inputs. Never adjust individual saved rows by the difference.
 Run `python -m pytest api/tests/test_splits.py` from the repository root to
 check the calculation against the dinner example. The expense routes remain
 planned.
+
+## Validating an expense
+
+Use `validate_expense_request(data)` in `api/expenses.py` for a complete
+expense input like `expense_request` in the dinner example. Require all six
+fields. Only custom splits also accept `split_values`. Trim the description
+and reject blank text. Require a real calendar date in `YYYY-MM-DD` format
+and a payer ID in the same format as participant IDs. Amounts and individual
+weights must fit signed 64-bit BSON integers.
+
+The function returns fresh fields with calculated allocations. It raises
+`ValueError` with an error code on invalid input. Clients cannot supply
+allocations, creator, group, timestamps or extra fields. The caller still
+needs to authenticate the actor and check group membership, including the
+payer and participants. This helper does not expose a route.

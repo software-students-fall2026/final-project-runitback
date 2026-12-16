@@ -250,3 +250,12 @@ by leaving their ID out of the selection.
 Brian requested an edit check using the shared dinner. Recalculating from
 the current inputs avoids carrying a prior rounding decision into the next
 allocation. Tests keep the original request and allocations for comparison.
+
+## December 15, 2026 — Brian's expense input validation
+
+Brian chose to validate the full input separately from rendering a saved
+expense. The validator calls the existing calculator so clients cannot
+supply allocations or introduce different rounding rules. Check payer IDs
+with the same rule as participants. A payer may cover other people without
+owing a share. Session validation belongs to Mihir's helper. Confirm Yash's
+group fields before implementing membership checks.

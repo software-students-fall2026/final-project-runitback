@@ -20,6 +20,8 @@ class GroupAccessDenied(PermissionError):
 
 def expense_date_filter(month=None, year=None):
     """Build an inclusive/exclusive ISO-date range for an Insights period."""
+    if month == "" or year == "":
+        raise InvalidPeriod("empty period filters are invalid")
     if month and year:
         raise InvalidPeriod("month and year cannot be combined")
     if month:
@@ -29,6 +31,8 @@ def expense_date_filter(month=None, year=None):
             start = date.fromisoformat(f"{month}-01")
         except ValueError as error:
             raise InvalidPeriod("month must use YYYY-MM") from error
+        if start.year == 9999 and start.month == 12:
+            return {"$gte": start.isoformat(), "$lte": "9999-12-31"}
         end = date(start.year + (start.month == 12), start.month % 12 + 1, 1)
     elif year:
         if not re.fullmatch(r"\d{4}", year):
@@ -37,6 +41,8 @@ def expense_date_filter(month=None, year=None):
             start = date(int(year), 1, 1)
         except ValueError as error:
             raise InvalidPeriod("year must use YYYY") from error
+        if start.year == 9999:
+            return {"$gte": start.isoformat(), "$lte": "9999-12-31"}
         end = date(start.year + 1, 1, 1)
     else:
         return {}

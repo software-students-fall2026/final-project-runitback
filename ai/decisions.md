@@ -417,3 +417,10 @@ Shares use relative weights, so removing a person changes the denominator.
 The form now explains this before submission. Excluded values stay in the
 browser for re-selection until submission. The web server independently
 filters by participant ID even if a request includes stale fields.
+
+## December 16, 2026 — Brian's expense details
+
+Opening a history row reveals the saved allocations in place. The group
+list already includes them, so expanding a row needs no extra request.
+Recalculating here could change historical rounding. An excluded payer
+still appears in the summary and has no invented allocation.

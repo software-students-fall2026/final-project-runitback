@@ -32,21 +32,36 @@
                 {% if loop.changed(bill.expense_date) %}
                   <li class="date"><time datetime="{{ bill.expense_date }}">{{ bill.expense_date }}</time></li>
                 {% endif %}
-                <li class="bill">
-                  <div>
-                    <strong>{{ bill.description }}</strong>
-                    <small>{{ 'You' if bill.payer_id == group.user_id else group.names.get(bill.payer_id, 'Former member') }} paid</small>
-                  </div>
-                  <div>
-                    <strong>{{ bill.amount_cents|dollars }}</strong>
-                    <small>
-                      {% for allocation in bill.allocations if allocation.user_id == group.user_id %}
-                        Your share {{ allocation.amount_cents|dollars }}
-                      {% else %}
-                        Not included
-                      {% endfor %}
-                    </small>
-                  </div>
+                <li class="expense" id="bill-{{ bill.id }}">
+                  <details>
+                    <summary class="bill">
+                        <div>
+                          <strong>{{ bill.description }}</strong>
+                          <small>{{ 'You' if bill.payer_id == group.user_id else group.names.get(bill.payer_id, 'Former member') }} paid</small>
+                        </div>
+                        <div>
+                          <strong>{{ bill.amount_cents|dollars }}</strong>
+                          <small>
+                            {% for allocation in bill.allocations if allocation.user_id == group.user_id %}
+                              Your share {{ allocation.amount_cents|dollars }}
+                            {% else %}
+                              Not included
+                            {% endfor %}
+                          </small>
+                        </div>
+                    </summary>
+                    <div class="breakdown">
+                      <h3>{{ {'equal':'Equal split', 'exact':'Exact amounts', 'percentage':'Percentages', 'shares':'Shares'}[bill.split_type] }}</h3>
+                      <dl>
+                        {% for share in bill.allocations %}
+                          <div>
+                            <dt>{{ 'You' if share.user_id == group.user_id else group.names.get(share.user_id, 'Former member') }}</dt>
+                            <dd>{{ share.amount_cents|dollars }}</dd>
+                          </div>
+                        {% endfor %}
+                      </dl>
+                    </div>
+                  </details>
                 </li>
               {% endfor %}
             </ul>

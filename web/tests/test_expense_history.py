@@ -72,3 +72,20 @@ def test_empty_and_unavailable(history):
 def test_disabled():
     """No unauthenticated production path."""
     assert create_app().test_client().get(URL).status_code == 404
+
+
+def test_saved_breakdown(history):
+    """Render historical pennies exactly as stored, including a former member."""
+    client, read = history
+    bill = DINNER["expense"]
+    rows = [
+        dict(row, amount_cents=cents)
+        for row, cents in zip(bill["allocations"], [333, 333, 334])
+    ]
+    rows[2]["user_id"] = "former"
+    read.return_value = [dict(bill, allocations=rows)]
+    page = client.get(URL).text
+    assert "Equal split" in page and "Your share $3.33" in page
+    assert "<dt>Former member</dt>" in page and "<dd>$3.34</dd>" in page
+    assert page.count("<dd>$3.33</dd>") == 2
+    read.assert_called_once()

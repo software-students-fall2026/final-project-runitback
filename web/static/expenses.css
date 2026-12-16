@@ -20,7 +20,7 @@ ul { list-style: none; padding: 0; margin: 0; }
 .date, small, p { color: #54675f; }
 .date { font-size: .8rem; margin-top: 24px; border-bottom: 1px solid #e2e8df; padding-bottom: 6px; }
 .bill { justify-content: space-between; padding: 16px 0; }
-.bill + .bill { border-top: 1px solid #edf0ec; }
+.expense + .expense { border-top: 1px solid #edf0ec; }
 .bill div { overflow-wrap: anywhere; }
 .bill div:last-child { text-align: right; flex-shrink: 0; max-width: 56%; }
 small { display: block; margin-top: 3px; font-size: .875rem; }
@@ -42,8 +42,8 @@ button:disabled { background: #64786e; cursor: default; }
   .group { margin: 22px 0 18px; }
   label { margin-top: 14px; }
 }
-details { margin: 12px 0; }
-summary { padding: 12px 0; color: #185e49; font-size: .88rem; cursor: pointer; overflow-wrap: anywhere; }
+.entry details { margin: 12px 0; }
+.entry summary { padding: 12px 0; color: #185e49; font-size: .88rem; cursor: pointer; overflow-wrap: anywhere; }
 summary:hover { text-decoration: underline; }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 select { width: 100%; font: inherit; color: inherit; background: white; padding: 10px; border: 1px solid #acbdb3; border-radius: 10px; }
@@ -60,3 +60,13 @@ details :focus-visible { outline: 3px solid #3c8768; outline-offset: 2px; }
 .members small { margin-bottom: 8px; }
 [hidden] { display: none; }
 #exclusion { margin-bottom: 12px; padding: 10px; background: #fff5db; color: #684600; border-radius: 8px; }
+.bill { cursor: pointer; list-style: none; }
+.bill::-webkit-details-marker { display: none; }
+.bill div:first-child { flex: 1; min-width: 0; }
+.bill::after { content: ""; width: 7px; height: 7px; border: solid #185e49; border-width: 0 2px 2px 0; transform: rotate(45deg); flex: none; margin-right: 3px; }
+details[open] > .bill::after { transform: rotate(225deg); }
+.breakdown { padding: 16px; background: #f4f7f2; border-radius: 12px; margin-bottom: 16px; }
+.breakdown h3 { margin: 0; font-size: .95rem; }
+.breakdown dl { margin: 8px 0 0; }
+.breakdown dl div { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; overflow-wrap: anywhere; }
+.breakdown dd { margin: 0; font-weight: 600; }

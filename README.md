@@ -1,10 +1,9 @@
 # RunItBack
 
-The Flask web app checks the Flask API over HTTP. The API connects to
-MongoDB. For feature work see [API.md](API.md) and the
-[shared example](tests/dinner.json). Run `.venv/bin/python -m pytest tests/test_contracts.py`
-in the combined environment below to check the example. Authentication and
-group features are still in development.
+The web app uses the API over HTTP. Only the API connects to MongoDB.
+This integration branch connects sign-in, existing groups, expenses, balances,
+repayments and Insights. Group management is still pending. See [API.md](API.md)
+for the contract and [tests/dinner.json](tests/dinner.json) for a split example.
 
 ## Insights endpoint
 
@@ -24,7 +23,7 @@ Use `month=YYYY-MM` for monthly insights, `year=YYYY` for yearly insights, or om
 
 See [API.md](API.md) for the response format and filtering contract.
 
-The detailed metrics and dashboard have been implemented and tested using injected dependencies. Production authentication and full-stack integration remain pending.
+The local dashboard uses the signed-in member’s session. Spending excludes undone bills.
 
 ## Start all three services
 
@@ -37,25 +36,45 @@ docker compose ps
 curl -i http://127.0.0.1:5002/api/ready
 ```
 
-Open [RunItBack](http://127.0.0.1:5001/) and expect **Backend API: Connected**.
-Web listens on 8080 inside its container and uses `API_URL=http://api:5002`.
-Only the web and API ports are published to the loopback interface. The
-API shares the frontend network with web and uses `mongodb://mongo:27017`
-on a separate internal network shared only with MongoDB. This local setup
-requires no credentials and is intended for development with sample data.
+Open [RunItBack](http://127.0.0.1:5001/). Use three separate browser profiles
+or log out between signups. Register three local test accounts. For example,
+use `brian`, `mihir` and `theo` and choose your own test passwords. Then run
+this in the repository root, substituting the three registered usernames.
 
-Compose waits for the API process to be healthy. MongoDB may still be
-starting, so retry readiness until it returns HTTP 200 and `{"ready":true}`.
-Use `docker compose stop mongo` to check the 503 response described below.
-Restart it with `docker compose start mongo` and retry readiness.
-Use `docker compose down` to stop the stack and keep the named data volume.
+```sh
+docker compose exec api python -m api.seed_group brian mihir theo
+```
+
+Open **Your groups** and find **Dinner**. The first account owns the seeded group.
+Running the same command with the same users in the same order reuses it.
+The seed command only works when local seeding is enabled. It does not
+implement invitations, joining, removal or group administration.
+
+1. Have Brian add a $60 pizza and Mihir add a $30 cab under **Expenses**.
+   Keep all three members selected with equal shares.
+2. Under **Balances**, Theo owes $30 and Brian is owed $30. Mihir is settled.
+3. As Theo, review and mark $30 sent. Simulate the payment with test data only.
+   The balances stay unchanged until Brian confirms receipt.
+4. Refresh Brian’s balances and confirm the receipt. Check all balances are
+   $0, **Expenses** still lists both original bills, and **Insights** shows $90.
+
+Web can only reach the API. MongoDB and the API share an internal network.
+The local Compose project binds both HTTP ports to loopback. Its single-node
+replica set uses a separate `mongo-rs-data` volume. It never migrates the old
+standalone volume. The web container generates a random signing key at startup.
+Restarting it signs local users out. Keep local HTTP and seeding disabled on
+any public host. Run `docker compose down` to stop while retaining the data.
+
+For a disposable full-stack test, first free ports 5001 and 5002 and run
+`sh tests/check_compose.sh`. The script uses its own project and volume and
+tears them down after checking startup, database recovery and settlement.
 
 ## Check MongoDB connectivity
 
 Only the API reads `MONGO_URI` and `MONGO_DBNAME`. Outside Compose these
 default to `mongodb://127.0.0.1:27017` and `runitback`. Set overrides before
 starting the API. A local Python process cannot use Compose's internal
-`mongo` hostname. For a full stack use Compose or run MongoDB separately.
+`mongo` hostname. For expense and repayment transactions use Compose or another replica set.
 
 `GET /api/health` reports process liveness. `GET /api/ready` pings the
 configured database with a 1.5-second client timeout. During an outage
@@ -69,7 +88,7 @@ from the root in the combined environment to test failure and recovery.
 ## Check web liveness
 
 `GET /health` on port 5001 returns HTTP 200 and `{"status":"ok"}` even
-when the API is unavailable. The status page at `/` checks API connectivity.
+when the API is unavailable. The status page at `/status` checks API connectivity.
 Run `web/.venv/bin/python -m pytest web/tests/test_app.py` from the root.
 
 ## Check the API image alone
@@ -81,8 +100,9 @@ for readiness without a database. The test removes its container on exit.
 
 ## Check the web image alone
 
+Set a local signing key in the shell as shown below.
 Run `docker build -t runitback-web:local web` from the root, then
-`docker run --rm -p 127.0.0.1:5001:8080 runitback-web:local`.
+`docker run --rm --env SECRET_KEY -p 127.0.0.1:5001:8080 runitback-web:local`.
 Check `curl -i http://127.0.0.1:5001/health` from another terminal.
 The standalone container has no API service at its default loopback address.
 
@@ -114,8 +134,10 @@ local overrides and checks the database target and project volume before
 starting services or enabling cleanup. It checks the web page and verifies
 that web can reach the API but cannot open MongoDB's port. It writes a
 sample document through the API's PyMongo connection, stops and recreates
-MongoDB, and checks readiness, liveness and persistence. It removes its own
-test containers, volume and local Compose images on exit.
+MongoDB, and checks readiness, liveness and persistence. It also checks
+stale expense edits, repeated Undo, concurrent repayments, expense rollback, confirmation and spending in a
+fresh database. It removes its own test containers, volume and local Compose
+images on exit.
 
 ## Run the Flask apps without Docker
 
@@ -138,6 +160,8 @@ and `{"status":"ok"}`.
 ```sh
 python3 -m venv web/.venv
 web/.venv/bin/python -m pip install -r web/requirements.txt
+export SECRET_KEY="$(web/.venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export RUNITBACK_LOCAL_HTTP=1
 web/.venv/bin/python -m web.app
 ```
 
@@ -146,7 +170,7 @@ both modules from the repository root so package imports work as in Docker.
 
 ## Check the connection
 
-1. Open [RunItBack](http://127.0.0.1:5001/). Expect **Backend API: Connected**
+1. Open [the status page](http://127.0.0.1:5001/status). Expect **Backend API: Connected**
    and a new `GET /api/health` with status 200 in terminal 1.
 2. Press Control+C in terminal 1 only. Refresh the web page. Expect
    **Backend API: Unavailable**. Terminal 2 should still be running.

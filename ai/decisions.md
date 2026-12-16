@@ -383,3 +383,46 @@ skips when the module is absent. Codex also ran it with Linh's code at
 `d76179e` in an isolated copy and checked the API and dashboard with
 dummy session and database data. An intentional $70 pizza and $20 cab
 swap kept the total at $90 and failed the new comparison.
+
+## December 16, 2026 — Theo integrates the existing account and group flows
+
+Theo requested full local integration without adding new product features.
+The integration checkout combines the earlier balances, repayment, frontend
+and API CI work with Brian’s expense code at c5769b1, Mihir’s account API at
+a801325 and web authentication at 615a300, and Linh’s Insights at 638b5a3.
+The application factories now attach the protected routes. A separate status
+page preserves the previous connectivity check. Deleted bills can retain a
+submission key without an amount. The Insights query now excludes those rows.
+
+No groups branch was published at integration time. Theo approved using
+existing registered accounts in a seeded group instead of duplicating group
+management. Only the API reads the database. The web host loads the current
+group over HTTP and uses the same session checks on the three group pages.
+
+## December 16, 2026 — Theo approves transactional writes in local Compose
+
+Separate standalone writes left a race between expense changes and repayment
+reservations. Theo approved a local single-node replica set with a fresh
+volume. All financial mutations update a shared group version within their
+transaction. This avoids a process-local lock that would miss another worker.
+Pending entries reserve both credit and debt. A conflicting expense edit
+or deletion rolls back. An unknown commit outcome requires checking history.
+
+A new database exposed a conflict when the first expense index was created
+after a transactional group update. The store now prepares the index before
+the first transactional command. The race test synchronizes each request
+once so a retry does not wait for an already completed participant.
+
+## December 16, 2026 — Theo’s integration preview
+
+Theo requested a local review before committing the integration. No branch
+contained all the feature work. Codex compared the published branches in a
+separate checkout and prepared a separate patch for the changes needed to
+connect them. Applying the whole checkout over the team branch could replace
+a teammate’s newer work. Recheck the shared base before applying the patches.
+
+The Undo marker retains the submission key to stop late retries. Checking
+only for an explicit false flag would hide older active bills. The local
+Insights fix therefore excludes only records marked deleted. Keep it separate
+so it can be dropped if Linh supplies the fix. The separate expense and
+settlement checks run on disposable data after the Compose recovery check.

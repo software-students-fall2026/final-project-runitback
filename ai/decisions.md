@@ -118,3 +118,11 @@ marker. It now checks both markers and distinguishes previously masked values
 from new credential matches. Brian still reviews every outgoing version.
 The recorder can restore private text when it saves an existing session again,
 so each refreshed copy needs another review before staging.
+
+## December 16, 2026 UTC — Brian's PR #1 safeguards
+
+Brian accepted Mihir's findings and requested three isolated changes.
+
+- An approved fast-forward could go directly to main or master. Check the
+  destination ref before the history and privacy checks. A reviewed commit
+  still needs a pull request to reach either branch.

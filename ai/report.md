@@ -91,6 +91,14 @@ Finally, **Linh** built out the Insights feature with monthly, yearly, and all-t
 
 ## Supervision in practice
 
+**Yash Pandya**
+
+I caught the mismatched logos by clicking through the app after all the tests had passed. Brian also found two bugs reviewing #28 after 911 tests passed, including one that could’ve added someone to the wrong group. These made me realize I needed to check actual user flows and have someone review the changes even when the test suite passed.
+
+I also asked why Linh’s reflection wasn’t going into Mihir’s branch. By then, I’d already merged it into main, so we had to resolve the conflict in #41. Next time, I’d check where each change was going before merging, especially when other people’s branches depend on it.
+
+[Shared header fix](https://github.com/software-students-fall2026/final-project-runitback/commit/32e570e) · [Brian’s review of #28](https://github.com/software-students-fall2026/final-project-runitback/pull/28#pullrequestreview-6374602790) · [Report integration in #41](https://github.com/software-students-fall2026/final-project-runitback/pull/41)
+
 ## Evaluation
 
 The agent helped with the refactor, but getting the calculation right was only part of the work. The dashboard also needed to handle invalid responses and display money without floating-point rounding. Brian personally verified 61 focused tests, 15 shared-query checks, and eight membership scenarios. The membership scenarios used simulated database operations. Brian also reported that Codex ran the full suite and all 958 tests passed. The PR discussion doesn’t record time spent or AI costs. [Verification on PR #35](https://github.com/software-students-fall2026/final-project-runitback/pull/35#pullrequestreview-6376546700)

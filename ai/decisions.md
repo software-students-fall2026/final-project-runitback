@@ -403,3 +403,12 @@ separate equal receipt can then be recorded. A true retry uses the same key.
 The preview and service now return `409 request_conflict` for an ambiguous
 receipt without changing balances or history. Senders can still record
 equal payments.
+
+## December 16, 2026 — Theo’s protected balances page
+
+Theo approved injecting the host’s login check and group loader while the
+team integrates its branches. Importing unfinished modules would block
+independent tests. The page checks the group and signed-in identity before
+calling the API and leaves session validation and CSRF protection with the
+host. Only tests register the blueprint. Keeping the preview separate lets
+an API failure surface without showing sample payments.

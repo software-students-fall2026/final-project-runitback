@@ -7,6 +7,8 @@ from uuid import uuid4
 from flask import redirect, render_template, request, session
 from requests import RequestException
 
+from web.balance_client import valid_id
+
 ERRORS = {
     "invalid_amount": "Enter a positive dollar amount with up to two decimal places.",
     "self_payment": "Choose another group member.",
@@ -45,7 +47,11 @@ def _call(api, method, path, **options):
         status, body = api(method, path, **options)
     except RequestException:
         status, body = 503, None
-    if status in (400, 401, 403, 404, 409) and isinstance(body, dict):
+    if (
+        status in (400, 401, 403, 404, 409)
+        and isinstance(body, dict)
+        and isinstance(body.get("error"), str)
+    ):
         raise PageError(status, body.get("error"))
     if method == "GET":
         if status == 200 and isinstance(body, list):
@@ -66,12 +72,8 @@ def _integer(value):
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def _valid_id(value):
-    return isinstance(value, str) and re.fullmatch("[0-9a-f]{24}", value)
-
-
 def _checked_payment(row, group_id):
-    if not all(_valid_id(row[k]) for k in ("id", "payer_id", "recipient_id")):
+    if not all(valid_id(row[k]) for k in ("id", "payer_id", "recipient_id")):
         raise ValueError
     if (
         row["group_id"] != group_id
@@ -121,7 +123,7 @@ def _load(group, api):
     payments = _call(api, "GET", base + "/repayments")
     try:
         net = {row["user_id"]: row["balance_cents"] for row in rows}
-        if len(net) != len(rows) or not all(map(_valid_id, net)):
+        if len(net) != len(rows) or not all(map(valid_id, net)):
             raise ValueError
         if not all(map(_integer, net.values())) or sum(net.values()) != 0:
             raise ValueError
@@ -308,7 +310,7 @@ def _post(group, api, page):
 
 
 def balance_page(group, api):
-    """Render one page. Only the test app supplies a route and fixture responses."""
+    """Render balances without passing the host's session or invite data to Jinja."""
     try:
         page = _load(group, api)
         if request.method == "POST":
@@ -324,7 +326,8 @@ def balance_page(group, api):
     return (
         render_template(
             "balances.html",
-            group=group,
+            group={k: group[k] for k in ("name", "member_ids", "names", "user_id")},
+            csrf_token=session.get("csrf_token", ""),
             dollars=dollars,
             notice=session.pop("balance_notice", None),
             **page,

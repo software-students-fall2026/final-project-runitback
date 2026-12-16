@@ -218,3 +218,16 @@ Membership is checked on each request, before the expense write.
 If a removal commits between that check and the write, the in-flight request
 can still succeed. The expense version protects the bill alone. A second
 membership lookup would shorten this interval but leave the same race.
+
+## Balance calculation
+
+Pass the group ID, its current member IDs and that group's saved expenses
+and repayments to `calculate_balances` in `api/balances.py`. Supply each
+stored record once. The function credits the expense payer, subtracts
+each saved allocation, and credits confirmed repayment senders while
+debiting their recipients. Pending payments have no effect. Positive means
+owed money. Include current members with no activity and retain historical
+parties. The result follows the dinner example in ascending user ID order.
+
+The calculation has no database or HTTP dependencies. It does not perform
+membership checks, approve departures, confirm payments or change spending.

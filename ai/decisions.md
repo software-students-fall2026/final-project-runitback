@@ -316,3 +316,8 @@ PR #7 still checks the session inside the account route. Brian chose to
 test the expense blueprint with an injected validator and leave production
 registration disabled until Mihir's shared validator is available. This
 avoids a second implementation of bearer tokens and session expiry.
+
+Brian authorized independent balance calculations while the shared session
+helper is pending. Use each saved allocation and confirmed repayment once,
+without rerunning split logic or maintaining stored totals. Group access,
+payment confirmation and departure decisions remain separate.

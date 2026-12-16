@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from api.splits import calculate_split, validate_expense
+from api.splits import calculate_split
 
 A, B, C = (f"{number:024x}" for number in range(1, 4))
 
@@ -16,25 +16,25 @@ A, B, C = (f"{number:024x}" for number in range(1, 4))
 def test_invalid_amount(amount):
     """Reject values that would require coercion or rounding."""
     with pytest.raises(ValueError, match="invalid_amount"):
-        validate_expense(amount, [A])
+        calculate_split(amount, [A])
 
 
 @pytest.mark.parametrize("ids", [[], None, A, [""], [None], [A, []], ["z" * 24]])
 def test_invalid_participants(ids):
     """Require a nonempty list of user IDs."""
     with pytest.raises(ValueError, match="invalid_participants"):
-        validate_expense(100, ids)
+        calculate_split(100, ids)
 
 
 def test_duplicate_participant():
     """Reject repeated IDs before building a lookup by ID."""
     with pytest.raises(ValueError, match="duplicate_participant"):
-        validate_expense(100, [A, B, A])
+        calculate_split(100, [A, B, A])
 
 
 def test_valid_selection():
     """A single participant can cover the smallest expense."""
-    validate_expense(1, [A])
+    assert calculate_split(1, [A]) == [{"user_id": A, "amount_cents": 1}]
 
 
 def check_split(total, ids, expected, mode="equal", values=None):
